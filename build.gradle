@@ -35,6 +35,23 @@ sourceSets.test {
 
 test { useJUnitPlatform() }
 
+// Focused BlockESP runtime validation; other retained modules keep their own suites.
+tasks.matching { it.name == 'processGametestResources' }.configureEach {
+    inputs.property('blockEspTestsOnly', providers.gradleProperty('blockEspTestsOnly').orElse('false'))
+    doLast {
+        if (providers.gradleProperty('blockEspTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.BlockEspGameTest',
+                'dev.donut.client.gametest.BlockEspGuiGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        }
+    }
+}
+
 fabricApi {
     configureTests {
         createSourceSet = true

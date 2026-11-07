@@ -6,6 +6,7 @@ public final class ClientConfig {
     public AutoBuilderSettings autoBuilder = new AutoBuilderSettings();
     public ChunkFinderSettings chunkFinder = new ChunkFinderSettings();
     public LightDebugSettings lightDebug = new LightDebugSettings();
+    public BlockEspSettings blockEsp = new BlockEspSettings();
     public AmethystSettings amethyst = new AmethystSettings();
     public FullbrightSettings fullbright = new FullbrightSettings();
     public FlySettings fly = new FlySettings();
@@ -36,6 +37,8 @@ public final class ClientConfig {
         amethyst.sanitize();
         if (lightDebug == null) lightDebug = new LightDebugSettings();
         lightDebug.sanitize();
+        if (blockEsp == null) blockEsp = new BlockEspSettings();
+        blockEsp.sanitize();
         progressBar.sanitize();
         hotbar.sanitize();
         accentColor &= 0xFFFFFF;

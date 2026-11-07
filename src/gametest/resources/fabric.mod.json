@@ -4,9 +4,13 @@
   "version": "1.0.0",
   "name": "Donut Client Runtime Tests",
   "environment": "client",
-  "mixins": ["donut.gametest.mixins.json"],
+  "mixins": [
+    "donut.gametest.mixins.json"
+  ],
   "entrypoints": {
     "fabric-client-gametest": [
+      "dev.donut.client.gametest.BlockEspGameTest",
+      "dev.donut.client.gametest.BlockEspGuiGameTest",
       "dev.donut.client.gametest.SpectreBuilderGameTest",
       "dev.donut.client.gametest.SpectreBuilderGuiGameTest",
       "dev.donut.client.gametest.LightDebugGameTest",

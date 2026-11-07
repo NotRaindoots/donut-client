@@ -13,7 +13,7 @@ import java.util.Set;
 public final class ModuleKeybinds {
     // Preserve the remaining module IDs used by GUI controls.
     public static final int FIRST_MODULE = 2;
-    public static final int MODULE_COUNT = 10;
+    public static final int MODULE_COUNT = 11;
     public static final int MODULE_LIMIT = FIRST_MODULE + MODULE_COUNT;
     private static final KeyMapping[] MODULES = new KeyMapping[MODULE_LIMIT];
     private static final boolean[] pressed = new boolean[MODULE_LIMIT];
@@ -24,7 +24,8 @@ public final class ModuleKeybinds {
 
     public static void initialize(KeyMapping freecam, KeyMapping autoBuilder, KeyMapping chunkFinder,
                                   KeyMapping fullbright, KeyMapping fly, KeyMapping progressBar,
-                                  KeyMapping nameHider, KeyMapping hotbar, KeyMapping amethyst, KeyMapping lightDebug) {
+                                  KeyMapping nameHider, KeyMapping hotbar, KeyMapping amethyst, KeyMapping lightDebug,
+                                  KeyMapping blockEsp) {
         Arrays.fill(MODULES, null);
         MODULES[2] = freecam;
         MODULES[3] = autoBuilder;
@@ -36,6 +37,7 @@ public final class ModuleKeybinds {
         MODULES[9] = hotbar;
         MODULES[10] = amethyst;
         MODULES[11] = lightDebug;
+        MODULES[12] = blockEsp;
         Arrays.fill(pressed, false);
         heldInputs.clear();
         discardNextTick = false;

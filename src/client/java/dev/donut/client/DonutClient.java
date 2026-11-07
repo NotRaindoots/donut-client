@@ -5,6 +5,8 @@ import dev.donut.client.config.ClientConfig;
 import dev.donut.client.config.ConfigStore;
 import dev.donut.client.chunkfinder.ChunkFinderScanner;
 import dev.donut.client.amethyst.AmethystScanner;
+import dev.donut.client.blockesp.BlockEspController;
+import dev.donut.client.gui.BlockEspHud;
 import dev.donut.client.gui.BaseFinderPanel;
 import dev.donut.client.fullbright.FullbrightController;
 import dev.donut.client.freecam.FreecamController;
@@ -48,6 +50,7 @@ public final class DonutClient implements ClientModInitializer {
     private ChunkFinderScanner chunkScanner;
     private AmethystScanner amethystScanner;
     private dev.donut.client.light.LightDebugScanner lightDebug;
+    private BlockEspController blockEsp;
 
     @Override
     public void onInitializeClient() {
@@ -60,6 +63,7 @@ public final class DonutClient implements ClientModInitializer {
         chunkScanner = new ChunkFinderScanner(config);
         amethystScanner = new AmethystScanner(config);
         lightDebug = new dev.donut.client.light.LightDebugScanner(config);
+        blockEsp = new BlockEspController(config);
         ClientTickEvents.END_CLIENT_TICK.register(auto -> {
             dev.donut.client.spectrebuilder.BuilderPlacement.tick(auto);
             dev.donut.client.spectrebuilder.CreativeBuilder.INSTANCE.tick(auto);
@@ -75,7 +79,7 @@ public final class DonutClient implements ClientModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> fly.serverDisconnected(server, handler.player));
         AutoBuilderController autoBuilder = AutoBuilderController.get();
         ClientTickEvents.START_CLIENT_TICK.register(autoBuilder::tick);
-        HighlightRenderer renderer = new HighlightRenderer(config, chunkScanner, amethystScanner, lightDebug);
+        HighlightRenderer renderer = new HighlightRenderer(config, chunkScanner, amethystScanner, lightDebug, blockEsp);
         renderer.register();
 
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "client"));
@@ -90,7 +94,8 @@ public final class DonutClient implements ClientModInitializer {
         KeyMapping hotbar = bind("toggle_hotbar", InputConstants.UNKNOWN.getValue(), category);
         KeyMapping amethyst = bind("toggle_amethyst", InputConstants.UNKNOWN.getValue(), category);
         KeyMapping light = bind("toggle_light_debug", InputConstants.UNKNOWN.getValue(), category);
-        ModuleKeybinds.initialize(camera, builder, chunks, bright, flight, progress, names, hotbar, amethyst, light);
+        KeyMapping blocks = bind("toggle_block_esp", InputConstants.UNKNOWN.getValue(), category);
+        ModuleKeybinds.initialize(camera, builder, chunks, bright, flight, progress, names, hotbar, amethyst, light, blocks);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ProgressTimers.tick(config);
@@ -149,6 +154,10 @@ public final class DonutClient implements ClientModInitializer {
                 config.lightDebug.enabled = !config.lightDebug.enabled; save();
             }
             lightDebug.tick(client);
+            if (ModuleKeybinds.consumePress(client, 12) && !inputBlocked && client.screen == null && client.player != null) {
+                config.blockEsp.enabled = !config.blockEsp.enabled; save();
+            }
+            blockEsp.tick(client);
         });
 
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
@@ -177,7 +186,9 @@ public final class DonutClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "base_finder_inspect"),
                 (graphics, delta) -> BaseFinderPanel.render(graphics, config, chunkScanner));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { chunkScanner.clear(); amethystScanner.clear(); lightDebug.clear(); freecam.disable(); fly.clientDisconnected(handler, client); autoBuilder.disconnect(); });
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "block_esp"), (graphics, delta) ->
+                BlockEspHud.render(graphics, config, blockEsp));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { blockEsp.disconnect(); chunkScanner.clear(); amethystScanner.clear(); lightDebug.clear(); freecam.disable(); fly.clientDisconnected(handler, client); autoBuilder.disconnect(); });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             ProgressTimers.captureAndPause(config);
             fullbright.close();
@@ -186,6 +197,7 @@ public final class DonutClient implements ClientModInitializer {
             autoBuilder.disconnect();
             save();
             lightDebug.close();
+            blockEsp.close();
             renderer.close();
         });
     }

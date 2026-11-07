@@ -1,4 +1,4 @@
-# Publish only reviewed source, required assets and project metadata.
+# Publish reviewed source, required assets and build files only.
 /*
 !/.gitignore
 !/README.md
@@ -6,14 +6,20 @@
 !/build.gradle
 !/settings.gradle
 !/gradle.properties
+!/gradlew
+!/gradlew.bat
+!/gradle/
 !/src/
+!/docs/
+/docs/*
+!/docs/blockesp.md
 
-# Generated artifacts and local/private files are never committed.
 **/build/
 **/.gradle/
 **/.idea/
 **/.vscode/
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.class
 *.dll
 *.exe

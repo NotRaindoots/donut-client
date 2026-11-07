@@ -468,13 +468,15 @@ public final class DonutScreen extends Screen {
             case 9 -> "hotbar hot bar blur items inventory privacy streamer streaming hud";
             case 11 -> "light debug detector artificial underground denoise lighting";
             case 10 -> "amethyst scanner bypass geode anti-xray palette light anbs crystals";
+            case 12 -> "blockesp block esp ore ores seed predictor prediction deepslate emerald coal rare";
             default -> "autobuilder auto builder schematic litematic building materials navigation";
         };
         return words.contains(query.toLowerCase(Locale.ROOT).trim());
     }
 
     private void drawModuleSettings(GuiGraphics g, int index) {
-        if (index == 11) drawLightDebugSettings(g);
+        if (index == 12) drawBlockEspSettings(g);
+        else if (index == 11) drawLightDebugSettings(g);
         else if (index == 10) drawAmethystSettings(g);
         else if (index == 9) drawHotbarSettings(g, 0);
         else if (index == 8) drawNameHiderSettings(g, 0);
@@ -616,13 +618,14 @@ public final class DonutScreen extends Screen {
             case 9 -> "Adjust hotbar blur to obscure items";
             case 10 -> "Find amethyst from palette and lighting clues";
             case 11 -> "Highlight underground artificial light";
+            case 12 -> "Predict deepslate emerald and coal from your world seed";
             default -> "Move through your world with vanilla flight";
         };
     }
 
     private void moduleIcon(GuiGraphics g, int index, int x, int y, int tint) {
         if (index == 2) camera(g, x, y, tint);
-        else if (index == 3 || index == 4) cube(g, x, y, 12, tint, .85, .14);
+        else if (index == 3 || index == 4 || index == 12) cube(g, x, y, 12, tint, .85, .14);
         else if (index == 5) {
             outline(g, x + 4, y + 4, 9, 9, 4, tint);
             line(g, x + 8, y, x + 8, y + 2, tint);
@@ -653,10 +656,11 @@ public final class DonutScreen extends Screen {
         }
     }
 
-    private boolean enabled(int index) { return index == 11 ? config.lightDebug.enabled : index == 10 ? config.amethyst.enabled : index == 9 ? config.hotbar.enabled : index == 8 ? config.nameHider.enabled : index == 7 ? config.progressBar.enabled : index == 6 ? FlyController.enabled() : index == 5 ? config.fullbright.enabled : index == 4 ? config.chunkFinder.enabled : index == 3 ? AutoBuilderController.get().isRunning() : index == 2 ? config.freecam.enabled : false; }
-    private boolean favorite(int index) { return index == 11 ? config.lightDebug.favorite : index == 10 ? config.amethyst.favorite : index == 9 ? config.hotbar.favorite : index == 8 ? config.nameHider.favorite : index == 7 ? config.progressBar.favorite : index == 6 ? config.fly.favorite : index == 5 ? config.fullbright.favorite : index == 4 ? config.chunkFinder.favorite : index == 3 ? config.autoBuilder.favorite : index == 2 ? config.freecam.favorite : false; }
+    private boolean enabled(int index) { return index == 12 ? config.blockEsp.enabled : index == 11 ? config.lightDebug.enabled : index == 10 ? config.amethyst.enabled : index == 9 ? config.hotbar.enabled : index == 8 ? config.nameHider.enabled : index == 7 ? config.progressBar.enabled : index == 6 ? FlyController.enabled() : index == 5 ? config.fullbright.enabled : index == 4 ? config.chunkFinder.enabled : index == 3 ? AutoBuilderController.get().isRunning() : index == 2 ? config.freecam.enabled : false; }
+    private boolean favorite(int index) { return index == 12 ? config.blockEsp.favorite : index == 11 ? config.lightDebug.favorite : index == 10 ? config.amethyst.favorite : index == 9 ? config.hotbar.favorite : index == 8 ? config.nameHider.favorite : index == 7 ? config.progressBar.favorite : index == 6 ? config.fly.favorite : index == 5 ? config.fullbright.favorite : index == 4 ? config.chunkFinder.favorite : index == 3 ? config.autoBuilder.favorite : index == 2 ? config.freecam.favorite : false; }
     private void toggleFavorite(int index) {
-        if (index == 11) config.lightDebug.favorite = !config.lightDebug.favorite;
+        if (index == 12) config.blockEsp.favorite = !config.blockEsp.favorite;
+        else if (index == 11) config.lightDebug.favorite = !config.lightDebug.favorite;
         else if (index == 10) config.amethyst.favorite = !config.amethyst.favorite;
         else if (index == 9) config.hotbar.favorite = !config.hotbar.favorite;
         else if (index == 8) config.nameHider.favorite = !config.nameHider.favorite;
@@ -669,7 +673,9 @@ public final class DonutScreen extends Screen {
         if (tab == 1) contentProgress = 0;
     }
     private void toggleEnabled(int index) {
-        if (index == 11) {
+        if (index == 12) {
+            change(() -> config.blockEsp.enabled = !config.blockEsp.enabled);
+        } else if (index == 11) {
             change(() -> config.lightDebug.enabled = !config.lightDebug.enabled);
         } else if (index == 10) {
             change(() -> config.amethyst.enabled = !config.amethyst.enabled);
@@ -695,7 +701,7 @@ public final class DonutScreen extends Screen {
         }
     }
     private String name(int index) {
-        return switch (index) { case 2 -> "Freecam"; case 4 -> "Base Finder"; case 5 -> "Fullbright"; case 6 -> "Fly"; case 7 -> "Progress Bar"; case 8 -> "Name Hider"; case 9 -> "Hotbar"; case 10 -> "Amethyst Scanner"; case 11 -> "Light Debug"; default -> "AutoBuilder"; };
+        return switch (index) { case 2 -> "Freecam"; case 4 -> "Base Finder"; case 5 -> "Fullbright"; case 6 -> "Fly"; case 7 -> "Progress Bar"; case 8 -> "Name Hider"; case 9 -> "Hotbar"; case 10 -> "Amethyst Scanner"; case 11 -> "Light Debug"; case 12 -> "BlockESP"; default -> "AutoBuilder"; };
     }
 
     private void drawHotbarSettings(GuiGraphics g, int ignored) {
@@ -861,6 +867,35 @@ public final class DonutScreen extends Screen {
     private void drawFullbrightSettings(GuiGraphics g, int ignored) {
         section(g, "Brightness", 0);
         controlHint(g, "Gamma", "1000", 0);
+    }
+
+    private void drawBlockEspSettings(GuiGraphics g) {
+        var value = config.blockEsp;
+        section(g, "World seed", 0);
+        button(g, "m12.seed", "Edit world seed", rowX, settingsCursor, rowW, s(34), () -> {
+            flush(); minecraft.setScreen(new BlockEspSeedScreen(this, config, save));
+        });
+        settingsCursor += s(44);
+        help(g, value.seed + " | Vanilla Java 1.21.11");
+        section(g, "Targets", 0);
+        settingToggle(g, "emerald", "Deepslate emerald", 0, () -> value.emerald, () -> value.emerald = !value.emerald);
+        colorRow(g, "Emerald color", 0, () -> value.emeraldColor, next -> value.emeraldColor = next);
+        settingToggle(g, "coal", "Deepslate coal", 0, () -> value.coal, () -> value.coal = !value.coal);
+        colorRow(g, "Coal color", 0, () -> value.coalColor, next -> value.coalColor = next);
+        section(g, "Display", 0);
+        slider(g, "radius", "Prediction radius", 0, () -> value.radius, next -> value.radius = (int) next, 1, 8, 1, " chunks");
+        slider(g, "opacity", "Opacity", 0, () -> value.opacity, next -> value.opacity = (int) next, 0, 255, 1, "");
+        settingToggle(g, "tracers", "Tracers", 0, () -> value.tracers, () -> value.tracers = !value.tracers);
+        settingToggle(g, "showHud", "Coordinates / distance HUD", 0, () -> value.showHud, () -> value.showHud = !value.showHud);
+        section(g, "Predictions", 0);
+        var controller = dev.donut.client.blockesp.BlockEspController.get();
+        help(g, controller == null ? "Enable BlockESP in a world to predict ores." : controller.status());
+        button(g, "m12.rescan", "Rescan predictions", rowX, settingsCursor, rowW, s(34), () -> {
+            var current = dev.donut.client.blockesp.BlockEspController.get();
+            if (current != null) current.rescan();
+        });
+        settingsCursor += s(44);
+        help(g, "Predicts original ore positions in the Overworld. Match the version that generated the chunks. Ores may already be mined; larger radii take longer.");
     }
 
     private void drawLightDebugSettings(GuiGraphics g) {

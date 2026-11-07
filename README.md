@@ -1,10 +1,10 @@
-# Donut Client
+# Donut Client 5.0
 
-A **vibecoded** client-side Fabric mod for **Minecraft 1.21.11**, with visual tools, movement modules, schematic building and streaming overlays.
+A **vibecoded** client-side Fabric mod for **Minecraft 1.21.11** with visual tools, movement modules, schematic building and streaming overlays.
 
-Fork it, modify it, fix bugs, improve it, or use the code as a reference point for your own projects.
+BlockESP uses the world seed to predict valuable ores in the Overworld only. See [BlockESP](docs/blockesp.md).
 
-**Source and required assets only. No prebuilt JARs are included.** To build it yourself, use **JDK 21** and **Gradle 9.2.1**, then run `gradle build`. Requires Fabric Loader 0.18.4+ and Fabric API 0.141.4+1.21.11.
+Download the built JAR from [Releases](https://github.com/NotRaindoots/donut-client/releases/latest). Requires Java 21+, Fabric Loader 0.18.4+ and Fabric API 0.141.4+1.21.11. To build from source, run `./gradlew build` (`gradlew.bat build` on Windows).
 
 ## License and credits
 

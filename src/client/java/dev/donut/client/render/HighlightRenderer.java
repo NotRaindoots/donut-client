@@ -17,6 +17,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.donut.client.config.ClientConfig;
 import dev.donut.client.chunkfinder.ChunkFinderScanner;
 import dev.donut.client.amethyst.AmethystScanner;
+import dev.donut.client.blockesp.BlockEspController;
+import dev.donut.client.blockesp.OreMarker;
 import dev.donut.client.gui.BaseFinderPanel;
 import dev.donut.client.autobuild.MaterialTracker;
 import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
@@ -64,7 +66,8 @@ public final class HighlightRenderer implements AutoCloseable {
     private final ChunkFinderScanner chunkScanner;
     private final AmethystScanner amethystScanner;
     private final dev.donut.client.light.LightDebugScanner lightDebug;
-    private final RenderStateDataKey<List<DrawLine>> tracers = RenderStateDataKey.create(() -> "Donut amethyst tracers");
+    private final BlockEspController blockEsp;
+    private final RenderStateDataKey<List<DrawLine>> tracers = RenderStateDataKey.create(() -> "Donut finder tracers");
     private final SchematicGhosts ghosts = new SchematicGhosts();
     private final Batch fillVisible = new Batch(FILL_VISIBLE);
     private final Batch fillThrough = new Batch(FILL_THROUGH);
@@ -86,7 +89,12 @@ public final class HighlightRenderer implements AutoCloseable {
     }
 
     public HighlightRenderer(ClientConfig config, ChunkFinderScanner chunkScanner, AmethystScanner amethystScanner, dev.donut.client.light.LightDebugScanner lightDebug) {
+        this(config, chunkScanner, amethystScanner, lightDebug, null);
+    }
+
+    public HighlightRenderer(ClientConfig config, ChunkFinderScanner chunkScanner, AmethystScanner amethystScanner, dev.donut.client.light.LightDebugScanner lightDebug, BlockEspController blockEsp) {
         this.lightDebug = lightDebug;
+        this.blockEsp = blockEsp;
         this.config = config;
         this.chunkScanner = chunkScanner;
         this.amethystScanner = amethystScanner;
@@ -166,6 +174,18 @@ public final class HighlightRenderer implements AutoCloseable {
                 }
             }
         }
+        if (blockEsp != null && config.blockEsp.enabled && config.blockEsp.opacity > 0
+                && context.world().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
+            var settings = config.blockEsp;
+            for (var marker : blockEsp.snapshot()) {
+                int rgb = marker.kind() == OreMarker.Kind.EMERALD ? settings.emeraldColor : settings.coalColor;
+                int outline = settings.opacity << 24 | rgb;
+                AABB bounds = new AABB(marker.pos()).inflate(.003);
+                if (context.frustum().isVisible(bounds)) boxes.add(new DrawBox(bounds.move(-camera.x, -camera.y, -camera.z),
+                        argb(rgb, settings.opacity / 255.0 * .12), outline, 1.8f, true));
+                if (settings.tracers) lines.add(new DrawLine(Vec3.ZERO, Vec3.atCenterOf(marker.pos()).subtract(camera), outline, true));
+            }
+        }
         for (SchematicGhosts.Ghost ghost : ghosts.nearby(camera)) {
             boolean loaded = MaterialTracker.isLoaded(context.world(), ghost.pos());
             var actual = loaded ? context.world().getBlockState(ghost.pos()) : null;
@@ -204,11 +224,19 @@ public final class HighlightRenderer implements AutoCloseable {
                 outlined((box.throughWalls ? lineThrough : lineVisible).begin(), pose, box.bounds, box.outline, box.width);
             }
         }
-        if (lines != null) for (DrawLine line : lines) {
-            Vec3 normal = line.to.subtract(line.from).normalize();
-            var buffer = lineThrough.begin();
-            for (Vec3 point : List.of(line.from, line.to)) buffer.addVertex(pose.pose(), (float)point.x, (float)point.y, (float)point.z)
-                    .setColor(line.color).setNormal(pose,(float)normal.x,(float)normal.y,(float)normal.z).setLineWidth(1.5f);
+        if (lines != null && !lines.isEmpty()) {
+            // Vertices pass through both the event pose and the uniform model-view matrix.
+            // Invert their combination so BlockESP starts at the crosshair even with view bobbing.
+            var anchor = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.pose()).invert()
+                    .transformPosition(new Vector3f(0, 0, -1));
+            Vec3 crosshair = new Vec3(anchor.x, anchor.y, anchor.z);
+            for (DrawLine line : lines) {
+                Vec3 from = line.crosshair ? crosshair : line.from;
+                Vec3 normal = line.to.subtract(from).normalize();
+                var buffer = lineThrough.begin();
+                for (Vec3 point : List.of(from, line.to)) buffer.addVertex(pose.pose(), (float)point.x, (float)point.y, (float)point.z)
+                        .setColor(line.color).setNormal(pose,(float)normal.x,(float)normal.y,(float)normal.z).setLineWidth(1.5f);
+            }
         }
         // Drawing all fills before lines keeps translucent surfaces from dimming their own outlines.
         fillVisible.flush();
@@ -256,7 +284,9 @@ public final class HighlightRenderer implements AutoCloseable {
     }
 
     private record DrawBox(AABB bounds, int fill, int outline, float width, boolean throughWalls) { }
-    private record DrawLine(Vec3 from, Vec3 to, int color) { }
+    private record DrawLine(Vec3 from, Vec3 to, int color, boolean crosshair) {
+        private DrawLine(Vec3 from, Vec3 to, int color) { this(from, to, color, false); }
+    }
 
     /** A persistent CPU allocator and rotating GPU vertex buffer for one pipeline. */
     private static final class Batch implements AutoCloseable {
