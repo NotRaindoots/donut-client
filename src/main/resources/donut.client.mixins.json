@@ -7,6 +7,7 @@
     "CameraMixin",
     "MouseHandlerMixin",
     "MinecraftMixin",
+    "KeyMappingAccessor",
     "GameRendererMixin",
     "GuiRendererMixin",
     "HotbarMixin",
@@ -20,11 +21,19 @@
     "BuilderLocalPlayerAccessor",
     "BuilderPacketMixin",
     "LightTextureMixin",
+    "TimeChangerClientLevelAccessor",
+    "TimeChangerTimelineMixin",
+    "TimeChangerProbeMixin",
     "FlyPlayerSaveMixin",
     "FlyAbilitiesMixin",
     "SidebarNameHiderMixin",
     "BaseFinderPacketMixin",
-    "BaseFinderProjectionAccessor"
+    "BaseFinderProjectionAccessor",
+    "SoundDetectorPacketMixin",
+    "StaffDetectorPacketMixin",
+    "SoundEntityEventAccessor",
+    "SoundDetectorLocalMixin",
+    "SoundDetectorClientSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1

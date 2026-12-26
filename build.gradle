@@ -35,16 +35,145 @@ sourceSets.test {
 
 test { useJUnitPlatform() }
 
-// Focused BlockESP runtime validation; other retained modules keep their own suites.
+// A focused native runtime suite; toggling the property invalidates processed test resources.
 tasks.matching { it.name == 'processGametestResources' }.configureEach {
+    inputs.property('tunnelTestsOnly', providers.gradleProperty('tunnelTestsOnly').orElse('false'))
+    inputs.property('tunnelMotionOnly', providers.gradleProperty('tunnelMotionOnly').orElse('false'))
+    inputs.property('tunnelRoutesOnly', providers.gradleProperty('tunnelRoutesOnly').orElse('false'))
+    inputs.property('configProfilesTestsOnly', providers.gradleProperty('configProfilesTestsOnly').orElse('false'))
+    inputs.property('timeChangerTestsOnly', providers.gradleProperty('timeChangerTestsOnly').orElse('false'))
+    inputs.property('playerEspTestsOnly', providers.gradleProperty('playerEspTestsOnly').orElse('false'))
+    inputs.property('aimAssistTestsOnly', providers.gradleProperty('aimAssistTestsOnly').orElse('false'))
+    inputs.property('triggerbotTestsOnly', providers.gradleProperty('triggerbotTestsOnly').orElse('false'))
+    inputs.property('anchorMacroTestsOnly', providers.gradleProperty('anchorMacroTestsOnly').orElse('false'))
+    inputs.property('autoTotemTestsOnly', providers.gradleProperty('autoTotemTestsOnly').orElse('false'))
+    inputs.property('crystalAuraTestsOnly', providers.gradleProperty('crystalAuraTestsOnly').orElse('false'))
+    inputs.property('soundDetectorTestsOnly', providers.gradleProperty('soundDetectorTestsOnly').orElse('false'))
     inputs.property('blockEspTestsOnly', providers.gradleProperty('blockEspTestsOnly').orElse('false'))
+    inputs.property('staffDetectorTestsOnly', providers.gradleProperty('staffDetectorTestsOnly').orElse('false'))
     doLast {
-        if (providers.gradleProperty('blockEspTestsOnly').orElse('false').get() == 'true') {
+        if (providers.gradleProperty('tunnelMotionOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = ['dev.donut.client.gametest.TunnelMotionGameTest']
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('tunnelRoutesOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = ['dev.donut.client.gametest.TunnelRouteGameTest']
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('tunnelTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.MiningContinuityGameTest',
+                'dev.donut.client.gametest.TunnelMotionGameTest',
+                'dev.donut.client.gametest.PathfindingGameTest',
+                'dev.donut.client.gametest.CrawlGameTest',
+                'dev.donut.client.gametest.BasehunterGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest',
+                'dev.donut.client.gametest.ConfigProfilesGuiGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('configProfilesTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.ConfigProfilesGuiGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('timeChangerTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.TimeChangerGameTest',
+                'dev.donut.client.gametest.FullbrightGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('playerEspTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.PlayerEspGameTest',
+                'dev.donut.client.gametest.AmethystGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('aimAssistTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.AimAssistGameTest',
+                'dev.donut.client.gametest.TriggerbotGameTest',
+                'dev.donut.client.gametest.FreecamGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('triggerbotTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.TriggerbotGameTest',
+                'dev.donut.client.gametest.TriggerbotGuiGameTest',
+                'dev.donut.client.gametest.AnchorMacroGameTest',
+                'dev.donut.client.gametest.AutoTotemGameTest',
+                'dev.donut.client.gametest.CrystalAuraGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('anchorMacroTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.AnchorMacroGameTest',
+                'dev.donut.client.gametest.AnchorMacroGuiGameTest',
+                'dev.donut.client.gametest.AutoTotemGameTest',
+                'dev.donut.client.gametest.CrystalAuraGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('autoTotemTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.AutoTotemGameTest',
+                'dev.donut.client.gametest.AutoTotemGuiGameTest',
+                'dev.donut.client.gametest.CrystalAuraGameTest',
+                'dev.donut.client.gametest.CrystalAuraGuiGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('crystalAuraTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.CrystalAuraGameTest',
+                'dev.donut.client.gametest.CrystalAuraGuiGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('staffDetectorTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.StaffDetectorGameTest',
+                'dev.donut.client.gametest.StaffDetectorGuiGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else if (providers.gradleProperty('blockEspTestsOnly').orElse('false').get() == 'true') {
             def manifest = new File(destinationDir, 'fabric.mod.json')
             def data = new groovy.json.JsonSlurper().parse(manifest)
             data.entrypoints['fabric-client-gametest'] = [
                 'dev.donut.client.gametest.BlockEspGameTest',
                 'dev.donut.client.gametest.BlockEspGuiGameTest',
+                'dev.donut.client.gametest.ModuleKeybindGameTest'
+            ]
+            manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
+        } else
+        if (providers.gradleProperty('soundDetectorTestsOnly').orElse('false').get() == 'true') {
+            def manifest = new File(destinationDir, 'fabric.mod.json')
+            def data = new groovy.json.JsonSlurper().parse(manifest)
+            data.entrypoints['fabric-client-gametest'] = [
+                'dev.donut.client.gametest.SoundDetectorGameTest',
+                'dev.donut.client.gametest.SoundDetectorGuiGameTest',
                 'dev.donut.client.gametest.ModuleKeybindGameTest'
             ]
             manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data))
@@ -58,6 +187,16 @@ fabricApi {
         modId = 'donut-gametest'
         enableGameTests = false
         enableClientGameTests = true
+    }
+}
+
+// Both tunnel suites reposition the player during mining. Fabric's test-only
+// packet barrier can time out here. Keep normal packet delivery for these tests.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    if (providers.gradleProperty('tunnelRoutesOnly').orElse('false').get() == 'true'
+            || providers.gradleProperty('tunnelMotionOnly').orElse('false').get() == 'true'
+            || providers.gradleProperty('tunnelTestsOnly').orElse('false').get() == 'true') {
+        systemProperty 'fabric.client.gametest.disableNetworkSynchronizer', 'true'
     }
 }
 

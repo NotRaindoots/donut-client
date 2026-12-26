@@ -1,6 +1,7 @@
 package dev.donut.client.mixin;
 
 import dev.donut.client.freecam.FreecamController;
+import dev.donut.client.tunnel.BasehunterController;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.player.LocalPlayer;
@@ -15,11 +16,12 @@ abstract class MouseHandlerMixin {
     @Redirect(method = "turnPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
     private void donut$turnCamera(LocalPlayer player, double dx, double dy) {
         if (FreecamController.enabled()) FreecamController.getInstance().turn(dx, dy);
-        else player.turn(dx, dy);
+        else if (!BasehunterController.get().controlling()) player.turn(dx, dy);
     }
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void donut$preventHotbarScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
-        if (FreecamController.enabled() && Minecraft.getInstance().screen == null) ci.cancel();
+        if ((FreecamController.enabled() || BasehunterController.get().controlling())
+                && Minecraft.getInstance().screen == null) ci.cancel();
     }
 }

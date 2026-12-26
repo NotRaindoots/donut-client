@@ -3,6 +3,7 @@ package dev.donut.client.gametest;
 import dev.donut.client.config.BlockEspSettings;
 import dev.donut.client.config.ClientConfig;
 import dev.donut.client.config.ConfigStore;
+import dev.donut.client.config.DonutConfigPaths;
 import dev.donut.client.gui.BlockEspSeedScreen;
 import dev.donut.client.gui.DonutScreen;
 import dev.donut.client.input.ModuleKeybinds;
@@ -25,32 +26,32 @@ public final class BlockEspGuiGameTest implements FabricClientGameTest {
         Path fixture = FabricLoader.getInstance().getConfigDir().resolve("blockesp-gametest.json");
         var store = new ConfigStore(fixture);
         int scale = context.computeOnClient(mc -> mc.options.guiScale().get());
-        String key = context.computeOnClient(mc -> ModuleKeybinds.mapping(12).saveString());
+        String key = context.computeOnClient(mc -> ModuleKeybinds.mapping(13).saveString());
         context.getInput().resizeWindow(1280, 800);
         context.runOnClient(mc -> { mc.options.guiScale().set(1); mc.resizeDisplay(); });
         try (var world = context.worldBuilder().create()) {
             GuiTestInput.openAnimated(context, () -> new DonutScreen(config, () -> store.save(config)));
             GuiTestInput.click(context, "search"); GuiTestInput.type(context, "blockesp");
-            require(GuiTestInput.visible(context, "module12"), "BlockESP missing from module search");
-            GuiTestInput.click(context, "module12");
-            GuiTestInput.click(context, "favorite12");
-            GuiTestInput.click(context, "m12.coal");
+            require(GuiTestInput.visible(context, "module13"), "BlockESP missing from module search");
+            GuiTestInput.click(context, "module13");
+            GuiTestInput.click(context, "favorite13");
+            GuiTestInput.click(context, "m13.coal");
             require(store.load().blockEsp.favorite && !store.load().blockEsp.coal && store.load().blockEsp.emerald, "Target preferences did not persist");
-            GuiTestInput.clickOpeningScreen(context, "m12.seed"); context.waitForScreen(BlockEspSeedScreen.class);
+            GuiTestInput.clickOpeningScreen(context, "m13.seed"); context.waitForScreen(BlockEspSeedScreen.class);
             edit(context, "9223372036854775808"); click(context, "Apply seed");
             require(context.computeOnClient(mc -> mc.screen instanceof BlockEspSeedScreen), "Overflowing seed was accepted");
             require(store.load().blockEsp.seed.equals(BlockEspSettings.DEFAULT_SEED), "Invalid seed damaged saved preferences");
             edit(context, "-9223372036854775808"); click(context, "Apply seed");
             context.waitForScreen(DonutScreen.class);
             require(store.load().blockEsp.seed.equals("-9223372036854775808"), "Signed minimum seed did not persist exactly");
-            GuiTestInput.clickOpeningScreen(context, "m12.seed"); edit(context, BlockEspSettings.DEFAULT_SEED); click(context, "Apply seed");
+            GuiTestInput.clickOpeningScreen(context, "m13.seed"); edit(context, BlockEspSettings.DEFAULT_SEED); click(context, "Apply seed");
             context.waitForScreen(DonutScreen.class);
-            GuiTestInput.click(context, "m12.tracers");
+            GuiTestInput.click(context, "m13.tracers");
             require(store.load().blockEsp.tracers, "Tracer preference did not persist");
             context.takeScreenshot(TestScreenshotOptions.of("blockesp-02-settings").withSize(1280, 800));
-            GuiTestInput.click(context, "keybind12"); context.getInput().pressKey(GLFW.GLFW_KEY_F9);
+            GuiTestInput.click(context, "keybind13"); context.getInput().pressKey(GLFW.GLFW_KEY_F9);
             GuiTestInput.closeAnimated(context);
-            var production = new ConfigStore(FabricLoader.getInstance().getConfigDir().resolve("donut-client.json"));
+            var production = new ConfigStore(DonutConfigPaths.resolve(FabricLoader.getInstance().getConfigDir()).active());
             boolean before = production.load().blockEsp.enabled;
             context.getInput().pressKey(GLFW.GLFW_KEY_F9); context.waitTicks(3);
             require(production.load().blockEsp.enabled != before, "Production BlockESP shortcut did not toggle");
@@ -59,13 +60,13 @@ public final class BlockEspGuiGameTest implements FabricClientGameTest {
             context.runOnClient(mc -> { mc.options.guiScale().set(2); mc.resizeDisplay(); });
             GuiTestInput.openAnimated(context, () -> new DonutScreen(config, () -> store.save(config)));
             GuiTestInput.click(context, "search"); GuiTestInput.type(context, "deepslate");
-            GuiTestInput.click(context, "module12");
-            GuiTestInput.click(context, "m12.showHud");
+            GuiTestInput.click(context, "module13");
+            GuiTestInput.click(context, "m13.showHud");
             context.takeScreenshot(TestScreenshotOptions.of("blockesp-03-settings-scale2").withSize(1280, 800));
             GuiTestInput.closeAnimated(context);
         } finally {
             context.runOnClient(mc -> {
-                ModuleKeybinds.setKey(mc, 12, com.mojang.blaze3d.platform.InputConstants.getKey(key));
+                ModuleKeybinds.setKey(mc, 13, com.mojang.blaze3d.platform.InputConstants.getKey(key));
                 mc.options.guiScale().set(scale); mc.resizeDisplay();
             });
             try { Files.deleteIfExists(fixture); } catch (Exception error) { throw new AssertionError(error); }

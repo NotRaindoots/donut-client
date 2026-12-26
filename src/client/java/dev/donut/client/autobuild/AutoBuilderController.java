@@ -140,6 +140,9 @@ public final class AutoBuilderController {
         originalSlot=client.player.getInventory().getSelectedSlot(); status=Status.RUNNING; reason="Resuming...";
     }
     private boolean canRun(Minecraft client) {
+        if (dev.donut.client.tunnel.BasehunterController.get().running()) {
+            reason="Pause Basehunter before building."; return false;
+        }
         if (client.level == null || client.player == null || client.gameMode == null) { reason="Join a world before starting."; return false; }
         if (FreecamController.enabled()) { reason="Disable Freecam before resuming AutoBuilder."; return false; }
         if (client.gameMode.isSpectator()) { reason="Spectator mode cannot place blocks."; return false; }

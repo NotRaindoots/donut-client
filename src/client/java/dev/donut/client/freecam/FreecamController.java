@@ -3,6 +3,7 @@ package dev.donut.client.freecam;
 import dev.donut.client.config.ClientConfig;
 import dev.donut.client.autobuild.AutoBuilderController;
 import dev.donut.client.config.FreecamSettings;
+import dev.donut.client.input.ModuleKeybinds;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -64,6 +65,7 @@ public final class FreecamController {
         }
         // Return builder steering before Freecam saves the player's normal input.
         if (AutoBuilderController.get().isRunning()) AutoBuilderController.get().pause();
+        dev.donut.client.tunnel.BasehunterController.get().yieldControl("Waiting for Freecam");
         settings().sanitize();
         player = client.player;
         level = client.level;
@@ -75,14 +77,14 @@ public final class FreecamController {
         yaw = player.getYRot();
         pitch = player.getXRot();
         if (client.gameMode != null) client.gameMode.stopDestroyBlock();
-        suppressActions(client);
+        ModuleKeybinds.suppressPlayerActions(client);
         active = true;
         settings().enabled = true;
     }
 
     public void disable() {
         if (player != null && player.input == neutralInput && savedInput != null) player.input = savedInput;
-        if (active) suppressActions(Minecraft.getInstance());
+        if (active) ModuleKeybinds.suppressPlayerActions(Minecraft.getInstance());
         active = false;
         settings().enabled = false;
         player = null;
@@ -94,7 +96,7 @@ public final class FreecamController {
         if (active && !isActive()) { disable(); return; }
         if (settings().enabled != active) setEnabled(settings().enabled);
         if (!isActive()) return;
-        suppressActions(client);
+        ModuleKeybinds.suppressPlayerActions(client);
         previousPosition = position;
         if (client.screen != null || client.isPaused()) return;
         var options = client.options;
@@ -128,19 +130,4 @@ public final class FreecamController {
         return (positive.isDown() ? 1 : 0) - (negative.isDown() ? 1 : 0);
     }
 
-    /** Drain action clicks as well as held states so they cannot replay after exiting Freecam. */
-    public void suppressActions(Minecraft client) {
-        var options = client.options;
-        release(options.keyAttack);
-        release(options.keyUse);
-        release(options.keyPickItem);
-        release(options.keyDrop);
-        release(options.keySwapOffhand);
-        for (KeyMapping slot : options.keyHotbarSlots) release(slot);
-    }
-
-    private static void release(KeyMapping key) {
-        key.setDown(false);
-        while (key.consumeClick()) { }
-    }
 }

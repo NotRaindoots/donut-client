@@ -1,6 +1,7 @@
 package dev.donut.client.mixin;
 
 import dev.donut.client.chunkfinder.ChunkFinderScanner;
+import dev.donut.client.tunnel.BasehunterController;
 import dev.donut.client.amethyst.AmethystScanner;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.Minecraft;
@@ -16,6 +17,7 @@ abstract class BaseFinderPacketMixin {
     @Inject(method = "handleLevelChunkWithLight", at = @At("RETURN"))
     private void donut$chunk(ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci) {
         ChunkFinderScanner.packetApplied(packet);
+        BasehunterController.get().chunkChanged(packet.getX(), packet.getZ());
         AmethystScanner.packetApplied(packet);
         ChunkFinderScanner.lightQueued(Minecraft.getInstance().level, packet.getX(), packet.getZ());
     }
@@ -28,5 +30,9 @@ abstract class BaseFinderPacketMixin {
     @Inject(method = "handleChunkBlocksUpdate", at = @At("RETURN"))
     private void donut$section(ClientboundSectionBlocksUpdatePacket packet, CallbackInfo ci) { ChunkFinderScanner.packetApplied(packet); AmethystScanner.packetApplied(packet); }
     @Inject(method = "handleForgetLevelChunk", at = @At("RETURN"))
-    private void donut$forget(ClientboundForgetLevelChunkPacket packet, CallbackInfo ci) { ChunkFinderScanner.packetApplied(packet); AmethystScanner.packetApplied(packet); }
+    private void donut$forget(ClientboundForgetLevelChunkPacket packet, CallbackInfo ci) {
+        BasehunterController.get().chunkChanged(packet.pos().x, packet.pos().z);
+        ChunkFinderScanner.packetApplied(packet);
+        AmethystScanner.packetApplied(packet);
+    }
 }

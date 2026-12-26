@@ -227,7 +227,7 @@ final class GuiTestInput {
                     && number(screen(client.screen), "previewModule") == module);
             if (!selected) click(context, "module" + module);
         }
-        boolean inspector = owner.matches() || id.equals("particles") || id.equals("hud")
+        boolean inspector = owner.matches() || id.equals("detailEnable") || id.equals("particles") || id.equals("hud")
                 || id.equals("uiScale") || id.equals("animationSpeed") || id.equals("surfaceOpacity") || id.equals("liquidGlass");
         if (id.matches("m4\\.method[012]") && !visible(context, id)) click(context, "m4.method");
         if (id.matches("m10\\.method[012]") && !visible(context, id)) click(context, "m10.method");
