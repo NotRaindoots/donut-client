@@ -7,12 +7,18 @@
   "mixins": ["donut.gametest.mixins.json"],
   "entrypoints": {
     "fabric-client-gametest": [
+      "dev.donut.client.gametest.AdaptiveTunnelGameTest",
       "dev.donut.client.gametest.MiningContinuityGameTest",
       "dev.donut.client.gametest.TunnelMotionGameTest",
+      "dev.donut.client.gametest.TunnelStrideGameTest",
+      "dev.donut.client.gametest.TunnelResponseGameTest",
       "dev.donut.client.gametest.PathfindingGameTest",
+      "dev.donut.client.gametest.HuntMapGameTest",
+      "dev.donut.client.gametest.GlobalSurveyGameTest",
       "dev.donut.client.gametest.CrawlGameTest",
       "dev.donut.client.gametest.BasehunterGameTest",
       "dev.donut.client.gametest.ConfigProfilesGuiGameTest",
+      "dev.donut.client.gametest.UiRenderingGameTest",
       "dev.donut.client.gametest.TimeChangerGameTest",
       "dev.donut.client.gametest.PlayerEspGameTest",
       "dev.donut.client.gametest.AimAssistGameTest",

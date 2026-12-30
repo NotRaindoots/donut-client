@@ -21,12 +21,12 @@ void main() {
     float d = roundedDistance(p, panelSize * 0.5, cornerRadius);
     float pixel = max(length(vec2(dFdx(d), dFdy(d))), 0.0001);
     float coverage = 1.0 - smoothstep(-pixel * 0.5, pixel * 0.5, d);
+    vec2 normal = vec2(dFdx(d), dFdy(d)) / pixel;
     if (coverage <= 0.0 || vertexColor.a <= 0.0) discard;
 
     // The bevel bends the captured scene inward near the perimeter. The three
     // samples add restrained chromatic dispersion to the frosted material.
     vec2 texel = 1.0 / vec2(textureSize(Sampler0, 0));
-    vec2 normal = vec2(dFdx(d), dFdy(d)) / pixel;
     float bevel = exp(-max(-d / pixel, 0.0) / 9.0);
     vec2 bend = normal * texel * bevel * (1.2 + frost * 1.8);
     vec2 uv = sceneUV - bend;

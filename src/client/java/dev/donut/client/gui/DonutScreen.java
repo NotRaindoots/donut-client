@@ -121,6 +121,8 @@ public final class DonutScreen extends Screen {
     private int rowX, rowW;
     private String rowPrefix = "";
     private int settingsCursor;
+    private long confirmMapUntil;
+    private int confirmMapY;
     private String soundStatus = "Capture received activity. Range does not request distant sounds.";
 
     public DonutScreen(ClientConfig config, Runnable save) {
@@ -273,11 +275,7 @@ public final class DonutScreen extends Screen {
 
     // Geometry, palette and motion are ported from Spectre's renderWorkspaceFrame.
     private void drawFrame(GuiGraphics g) {
-        for (int i = 8; i >= 1; i--) {
-            float spread = 2.5f * fontScale * i;
-            round(g, -spread, -spread + 4 * fontScale, W + spread * 2, H + spread * 2,
-                    18 + spread, 0x14000000);
-        }
+        shadow(g, 0, s(4), W, H, corner(18), 0xA0000000);
         surface(g, 0, 0, W, H, corner(18), PANEL, 0.94f);
         g.enableScissor(0, 0, W, 76);
         surface(g, 0, 0, W, H, corner(18), alpha(config.clickGuiStyle.tabBarColor, config.clickGuiStyle.tabBarOpacity), 0.9f);
@@ -465,7 +463,8 @@ public final class DonutScreen extends Screen {
         if (index == 3) text(g, font, "+", x + w - 27, y + 29, LIME);
         else {
             double on = animate("tileEnabled" + index, enabled(index) ? 1 : 0);
-            round(g, x + w - 39, y + 25, 30, 17, 9, on > .5 ? SAGE : 0xFF594535);
+            if (on < 1) round(g, x + w - 39, y + 25, 30, 17, 9, 0xFF594535);
+            UiPaint.reveal(g, x + w - 39, y + 25, 30, 17, 9, SAGE, on);
             round(g, x + w - 36.5f + (float) on * 13, y + 28, 11, 11, 5.5f, TEXT);
         }
         hit("enable" + index, x + w - 42, y + 13, 32, 52, () -> toggleEnabled(index));
@@ -568,7 +567,7 @@ public final class DonutScreen extends Screen {
             case ModuleKeybinds.AIM_ASSIST -> "aim assist aim-assist aimassist tracking player crosshair angle fov combat pvp";
             case ModuleKeybinds.PLAYER_ESP -> "player esp playeresp player-esp player outline box highlight";
             case ModuleKeybinds.TIME_CHANGER -> "time changer timechanger time-changer day night sunrise noon sunset midnight sky";
-            case ModuleKeybinds.BASEHUNTER -> "basehunter base hunter tunnel search mining miner dig shaft vertical depth target y base finder";
+            case ModuleKeybinds.BASEHUNTER -> "basehunter base hunter tunnel search mining miner dig shaft vertical depth target y base finder map memory direction routing global exploration spiral pace breaks pauses redstone variation";
             default -> "autobuilder auto builder schematic litematic building materials navigation";
         };
         return words.contains(query.toLowerCase(Locale.ROOT).trim());
@@ -710,7 +709,10 @@ public final class DonutScreen extends Screen {
 
     private void surface(GuiGraphics g, float x, float y, float w, float h, float radius, int tint, float frost) {
         if (config.clickGuiStyle.liquidGlass) GlassPanel.draw(g, x, y, w, h, radius, withOpacity(tint), frost);
-        else UiPaint.round(g, x, y, w, h, radius, tint);
+        else {
+            int shade = (tint & 0xFF000000) | (blend(tint, 0, 0.14) & 0xFFFFFF);
+            UiPaint.gradient(g, x, y, w, h, radius, tint, shade);
+        }
     }
 
     private int chromeBorder() { return config.clickGuiStyle.liquidGlass ? 0x26FFFFFF : BORDER; }
@@ -1429,8 +1431,10 @@ public final class DonutScreen extends Screen {
         }
         settingsCursor += s(38);
         if (bot.targetY() != s.targetY) help(g, "New depth applies on the next run. This route stays at Y " + bot.targetY() + ".");
-        help(g, "Dig straight down, then tunnel ahead. Open drops and fluids can cause a fatal fall or flooding.");
-        settingToggle(g, "avoidCaves", "Avoid caves", 0, () -> s.avoidCaves, () -> s.avoidCaves = !s.avoidCaves);
+        help(g, "Dig down or climb to the target, then tunnel ahead. Carry spare blocks for climbing. Watch for drops and fluids.");
+        settingToggle(g, "avoidCaves", "Prefer enclosed routes", 0, () -> s.avoidCaves, () -> s.avoidCaves = !s.avoidCaves);
+        settingToggle(g, "varyRoutes", "Vary routes", 0, () -> s.varyRoutes, () -> s.varyRoutes = !s.varyRoutes);
+        if (s.varyRoutes) help(g, "Vary similar detours and the length and turn direction of new spirals. Saved passes keep their shape.");
         settingToggle(g, "crawl", "Trapdoor crawl", 0, () -> s.crawl, () -> s.crawl = !s.crawl);
         if (s.crawl) help(g, "Use a non-iron trapdoor for a 1×1 tunnel. Without one, dig two high.");
         section(g, "Discovery", 0);
@@ -1448,11 +1452,50 @@ public final class DonutScreen extends Screen {
                 }));
         settingsCursor += s(40);
         slider(g, "radius", "Search radius", 0, () -> s.radius, v -> s.radius = (int)v, 4, 32, 1, " blocks");
+        slider(g, "redstoneCheck", "Redstone check", 0, () -> s.redstoneCheck, v -> s.redstoneCheck = (int)v, 0, 40, 1, " ticks");
+        help(g, s.redstoneCheck == 0 ? "Stop immediately on qualifying evidence."
+                : "Confirm redstone finds for " + (s.redstoneCheck + 1) / 2 + "–" + s.redstoneCheck
+                + " ticks. Other finds stop immediately.");
         section(g, "Mining", 0);
         slider(g, "reserve", "Keep durability", 0, () -> s.reserve, v -> s.reserve = (int)v, 1, 100, 1, " uses");
         slider(g, "delay", "Extra break delay", 0, () -> s.actionDelay, v -> s.actionDelay = (int)v, 0, 20, 1, " ticks");
+        settingToggle(g, "varyPace", "Vary pace", 0, () -> s.varyPace, () -> s.varyPace = !s.varyPace);
+        if (s.varyPace) help(g, "Vary turns and two-high aim. Keep shaft and crawl movement steady.");
+        slider(g, "breakInterval", "Micro-breaks", 0, () -> s.breakInterval, v -> s.breakInterval = (int)v, 0, 90, 1, " s");
+        help(g, s.breakInterval == 0 ? "Scheduled pauses are off."
+                : "Average time between pauses. Wait for safe footing before resting. Set to 0 to disable.");
+        section(g, "Search map", 0);
+        settingToggle(g, "adaptiveRouting", "Adaptive routing", 0, () -> s.adaptiveRouting,
+                () -> s.adaptiveRouting = !s.adaptiveRouting);
+        if (s.adaptiveRouting) {
+            settingToggle(g, "chunkExits", "Fast chunk exits", 0, () -> s.chunkExits,
+                    () -> s.chunkExits = !s.chunkExits);
+            if (s.chunkExits) help(g, "Choose a quick exit to a new chunk and keep the heading through clear ground.");
+        }
+        if (s.adaptiveRouting) settingToggle(g, "globalExploration", "Global exploration", 0,
+                () -> s.globalExploration, () -> s.globalExploration = !s.globalExploration);
+        help(g, s.surveying() ? "Spiral outward in passes " + dev.donut.client.tunnel.GlobalSurvey.spacing(s.radius)
+                + " blocks apart. Reuse open tunnels to reach fresh ground."
+                : s.adaptiveRouting ? "Keep going straight through new ground. Turn away from old tunnels and dead ends."
+                : "Keep the current heading. A* can still detour around obstacles.");
+        help(g, "Coverage saves locally for this world, dimension and depth. Clearing it leaves the tunnel intact.");
+        if (minecraft.level != null && minecraft.player != null) {
+            boolean confirm = confirmMapUntil > System.nanoTime() && confirmMapY == bot.targetY();
+            button(g, rowPrefix + "clearMap", (confirm ? "Confirm clear" : "Clear map") + " · Y " + bot.targetY(),
+                    rowX, settingsCursor, rowW, s(32), () -> {
+                        if (confirm && confirmMapUntil > System.nanoTime() && confirmMapY == bot.targetY()) {
+                            bot.clearMap(minecraft);
+                            confirmMapUntil = 0;
+                        } else {
+                            confirmMapY = bot.targetY();
+                            confirmMapUntil = System.nanoTime() + 4_000_000_000L;
+                        }
+                    });
+            settingsCursor += s(40);
+        }
         settingToggle(g, "hud", "Search HUD", 0, () -> s.hud, () -> s.hud = !s.hud);
         if (s.hud) {
+            settingToggle(g, "showMap", "Show map", 0, () -> s.showMap, () -> s.showMap = !s.showMap);
             slider(g, "hudX", "Horizontal", 0, () -> s.hudX, v -> s.hudX = (int)v, 0, 100, 1, "%");
             slider(g, "hudY", "Vertical", 0, () -> s.hudY, v -> s.hudY = (int)v, 0, 100, 1, "%");
         }
@@ -1769,7 +1812,8 @@ public final class DonutScreen extends Screen {
 
     private void toggle(GuiGraphics g, String id, int x, int y, boolean on, Runnable action) {
         double position = animate("toggle" + id, on ? 1 : 0);
-        round(g, x, y, 23, 12, 6, blend(BORDER, config.accentColor, position));
+        if (position < 1) round(g, x, y, 23, 12, 6, BORDER);
+        UiPaint.reveal(g, x, y, 23, 12, 6, 0xFF000000 | config.accentColor, position);
         round(g, x + 2 + (float) (11 * position), y + 2, 8, 8, 4, blend(DIM, 0xFFFFFFFF, position));
         hit(id, x - 3, y - 4, 29, 20, action);
     }

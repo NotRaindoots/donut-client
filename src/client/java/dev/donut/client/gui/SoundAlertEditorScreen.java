@@ -3,7 +3,6 @@ package dev.donut.client.gui;
 import dev.donut.client.config.ClientConfig;
 import dev.donut.client.input.ModuleKeybinds;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -29,16 +28,16 @@ public final class SoundAlertEditorScreen extends Screen {
         int aw=Math.max(24,Math.min(42,(width-40)/9)),ax=(width-(aw+2)*9+2)/2;
         for(int n=0;n<anchors.length;n++){
             int anchor=n;
-            addRenderableWidget(Button.builder(Component.literal(anchors[n]),b->{config.soundDetector.x=(anchor%3)/2.0;config.soundDetector.y=(anchor/3)/2.0;save.run();})
-                    .bounds(ax+n*(aw+2),height-57,aw,20).build());
+            addRenderableWidget(UiButton.action(Component.literal(anchors[n]),b->{config.soundDetector.x=(anchor%3)/2.0;config.soundDetector.y=(anchor/3)/2.0;save.run();})
+                    .bounds(ax+n*(aw+2),height-57,aw,20));
         }
         int bw=Math.min(130,(width-32)/3);
-        addRenderableWidget(Button.builder(Component.literal(critical?"Show warning":"Show critical"),b->{critical=!critical;rebuildWidgets();})
-                .bounds(width/2-bw*3/2-4,height-31,bw,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Reset position"),b->{config.soundDetector.x=.5;config.soundDetector.y=.06;save.run();})
-                .bounds(width/2-bw/2,height-31,bw,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"),b->onClose())
-                .bounds(width/2+bw/2+4,height-31,bw,20).build());
+        addRenderableWidget(UiButton.action(Component.literal(critical?"Show warning":"Show critical"),b->{critical=!critical;rebuildWidgets();})
+                .bounds(width/2-bw*3/2-4,height-31,bw,20));
+        addRenderableWidget(UiButton.action(Component.literal("Reset position"),b->{config.soundDetector.x=.5;config.soundDetector.y=.06;save.run();})
+                .bounds(width/2-bw/2,height-31,bw,20));
+        addRenderableWidget(UiButton.action(Component.literal("Done"),b->onClose())
+                .bounds(width/2+bw/2+4,height-31,bw,20));
     }
     @Override public void render(GuiGraphics g,int mx,int my,float delta) {
         g.fill(0,0,width,height,0x30060A12);
@@ -46,7 +45,7 @@ public final class SoundAlertEditorScreen extends Screen {
         SoundAlertHud.preview(g,config,critical);
         var b=SoundAlertHud.layout(width,height,config);
         if(dragging||b.contains(mx,my)) UiPaint.outline(g,b.x(),b.y(),b.width(),b.height(),8,0x90D7EDFF);
-        g.drawCenteredString(font,"Preview only - drag / arrows adjust / choose an anchor",width/2,height-75,0xFFE0E7F1);
+        UiPaint.center(g, font,"Preview only - drag / arrows adjust / choose an anchor",width/2,height-75,0xFFE0E7F1);
         super.render(g,mx,my,delta);
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubled) {

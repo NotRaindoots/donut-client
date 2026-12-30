@@ -2,7 +2,6 @@ package dev.donut.client.gui;
 
 import dev.donut.client.config.CrystalAuraSettings;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -27,27 +26,27 @@ public final class CrystalAuraFriendsScreen extends Screen {
         int w = Math.min(340, width - 32);
         int x = (width - w) / 2;
         int y = height / 2 - 15;
-        EditBox field = addRenderableWidget(new EditBox(font, x, y, w, 22, Component.literal("Friend usernames")));
+        EditBox field = addRenderableWidget(new UiEditBox(font, x, y, w, 22, Component.literal("Friend usernames")));
         field.setMaxLength(CrystalAuraSettings.MAX_FRIENDS_TEXT_LENGTH);
         field.setValue(draft);
         field.setHint(Component.literal("Separate usernames with commas"));
         field.setResponder(value -> draft = value);
         setInitialFocus(field);
 
-        addRenderableWidget(Button.builder(Component.literal("Apply friends"), button -> {
+        addRenderableWidget(UiButton.action(Component.literal("Apply friends"), button -> {
             settings.setFriends(draft);
             save.run();
             onClose();
-        }).bounds(x, y + 34, (w - 8) / 2, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
-                .bounds(x + (w + 8) / 2, y + 34, (w - 8) / 2, 20).build());
+        }).bounds(x, y + 34, (w - 8) / 2, 20));
+        addRenderableWidget(UiButton.action(Component.literal("Cancel"), button -> onClose())
+                .bounds(x + (w + 8) / 2, y + 34, (w - 8) / 2, 20));
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        graphics.fill(0, 0, width, height, 0xEE101722);
-        graphics.drawCenteredString(font, title, width / 2, height / 2 - 60, 0xFFF0F5FA);
-        graphics.drawCenteredString(font, "Scoreboard teammates are included automatically.",
+        UiPaint.backdrop(graphics, width, height);
+        UiPaint.center(graphics, font, title.getString(), width / 2, height / 2 - 60, 0xFFF0F5FA);
+        UiPaint.center(graphics, font, "Scoreboard teammates are included automatically.",
                 width / 2, height / 2 - 39, 0xFFB5C7D8);
         super.render(graphics, mouseX, mouseY, delta);
     }

@@ -23,7 +23,7 @@ public final class BasehunterGameTest implements FabricClientGameTest {
     private final BasehunterController bot = BasehunterController.get();
 
     @Override public void runTest(ClientGameTestContext ctx) {
-        try (var world = ctx.worldBuilder().create()) {
+        try (var fixed = new FixedTunnelSettings(ctx); var world = ctx.worldBuilder().create()) {
             var server = world.getServer();
             server.runCommand("difficulty peaceful");
             server.runCommand("gamemode survival @a");
@@ -83,23 +83,33 @@ public final class BasehunterGameTest implements FabricClientGameTest {
                 check(!bot.reason().contains("rerouting"), "Unexpected detour on clear route at "
                         + mc.player.blockPosition() + " after " + bot.breaks() + " cuts, " + bot.reason());
                 // Skip the two shaft cuts and start with the first level cut.
-                if (bot.breaks() > 2) mixedView.sample(mc.player, -90);
+                if (bot.breaks() > 2) mixedView.sampleTwoHigh(mc.player, -90);
             }));
             mixedView.verify("mixed materials, retried after cuts " + restoredCuts);
+            // This is a checkpoint on a continuous route. The next upper face
+            // can already be predicted clear when the player enters column 16.
+            // Freeze that observation before waiting for the borrowed tools.
+            var ahead = new BlockPos(9, -51, -1);
+            boolean upperIssued = ctx.computeOnClient(mc -> {
+                checkFastCheckpoint(mc, 34);
+                check(mc.level.getBlockState(ahead).is(Blocks.STONE), "Mined through the checkpoint");
+                return mc.level.getBlockState(ahead.above()).isAir();
+            });
+            int expectedCuts = upperIssued ? 35 : 34;
             ctx.waitTicks(6); // Let the server process return swaps issued on the completion tick.
             ctx.runOnClient(mc -> {
                 check(mc.player.getInventory().getItem(9).is(Items.DIAMOND_SHOVEL)
                         && mc.player.getInventory().getItem(10).is(Items.DIAMOND_PICKAXE), "Client did not return tools");
                 check(mc.player.input == input && mc.player.getInventory().getSelectedSlot() == 0, "Input or slot leak");
                 check(mc.player.blockPosition().equals(new BlockPos(8,-51,-1)), "Wrong level destination");
-                check(bot.breaks() == 34, "Expected two vertical cuts and 16 level blocks, got " + bot.breaks());
+                check(bot.breaks() == expectedCuts, "Expected " + expectedCuts + " confirmed cuts, got " + bot.breaks());
                 bot.cancel();
             });
             server.runOnServer(mc -> {
                 var inv = mc.getPlayerList().getPlayers().getFirst().getInventory();
                 check(inv.getItem(9).is(Items.DIAMOND_SHOVEL) && inv.getItem(9).getDamageValue() == 3,
                         "Inventory shovel not restored after gravel, dirt and clay");
-                check(inv.getItem(10).is(Items.DIAMOND_PICKAXE) && inv.getItem(10).getDamageValue() == 31,
+                check(inv.getItem(10).is(Items.DIAMOND_PICKAXE) && inv.getItem(10).getDamageValue() == expectedCuts - 3,
                         "Failed to prefer and restore the faster enchanted pick");
                 check(inv.getItem(2).is(Items.NETHERITE_PICKAXE) && inv.getItem(2).getDamageValue() == 0,
                         "Used slower hotbar pick");
@@ -108,7 +118,9 @@ public final class BasehunterGameTest implements FabricClientGameTest {
                     check(mc.overworld().getBlockState(at).isAir() && mc.overworld().getBlockState(at.above()).isAir()
                             && mc.overworld().getBlockState(at.below()).is(Blocks.STONE), "Bad cut at " + at);
                 }
-                check(mc.overworld().getBlockState(new BlockPos(9,-51,-1)).is(Blocks.STONE), "Extra block broken");
+                check(mc.overworld().getBlockState(ahead).is(Blocks.STONE)
+                        && mc.overworld().getBlockState(ahead.above()).is(upperIssued ? Blocks.AIR : Blocks.STONE)
+                        && mc.overworld().getBlockState(ahead.east().above()).is(Blocks.STONE), "Extra block broken");
             });
             automaticRoute(ctx, server);
             server.runCommand("clear @a");
@@ -221,6 +233,7 @@ public final class BasehunterGameTest implements FabricClientGameTest {
                 mc.player.setYRot(-90);
                 bot.settings().radius = 16;
                 bot.settings().actionDelay = 0;
+                bot.settings().breakInterval = new BasehunterSettings().breakInterval;
             });
             ctx.waitTicks(4);
             ctx.getInput().pressKey(open);
@@ -235,6 +248,14 @@ public final class BasehunterGameTest implements FabricClientGameTest {
             GuiTestInput.click(ctx, "m" + module + ".threshold");
             ctx.runOnClient(mc -> check(bot.settings().threshold == BasehunterSettings.Threshold.STRONG
                     && bot.settings().targetY == -51, "Inspector did not change search options"));
+            GuiTestInput.click(ctx, "m" + module + ".varyRoutes");
+            GuiTestInput.click(ctx, "m" + module + ".varyPace");
+            GuiTestInput.reveal(ctx, "m" + module + ".redstoneCheck");
+            GuiTestInput.reveal(ctx, "m" + module + ".breakInterval");
+            ctx.runOnClient(mc -> check(bot.settings().varyPace && bot.settings().varyRoutes,
+                    "Inspector did not enable movement and route variation"));
+            ctx.waitTicks(5);
+            ctx.takeScreenshot(TestScreenshotOptions.of("basehunter-pacing").withSize(1280,800));
             GuiTestInput.reveal(ctx, "detailEnable");
             ctx.waitTicks(6);
             ctx.takeScreenshot(TestScreenshotOptions.of("basehunter-settings").withSize(1280,800));

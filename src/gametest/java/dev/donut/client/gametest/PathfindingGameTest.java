@@ -12,7 +12,7 @@ public final class PathfindingGameTest implements FabricClientGameTest {
     private final BasehunterController bot = BasehunterController.get();
 
     @Override public void runTest(ClientGameTestContext ctx) {
-        try (var world = ctx.worldBuilder().create()) {
+        try (var fixed = new FixedTunnelSettings(ctx); var world = ctx.worldBuilder().create()) {
             var server = world.getServer();
             server.runCommand("difficulty peaceful");
             server.runCommand("gamemode survival @a");

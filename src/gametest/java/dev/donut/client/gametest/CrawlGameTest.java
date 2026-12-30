@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 public final class CrawlGameTest implements FabricClientGameTest {
     @Override public void runTest(ClientGameTestContext ctx) {
         var bot = BasehunterController.get();
-        try (var world = ctx.worldBuilder().create()) {
+        try (var fixed = new FixedTunnelSettings(ctx); var world = ctx.worldBuilder().create()) {
             var server = world.getServer();
             server.runCommand("difficulty peaceful");
             server.runCommand("gamemode survival @a");
@@ -38,12 +38,16 @@ public final class CrawlGameTest implements FabricClientGameTest {
                 mc.setWindowActive(true);
                 bot.settings().radius = 4;
                 bot.settings().actionDelay = 0;
+                bot.settings().varyPace = bot.settings().varyRoutes = true;
+                bot.settings().breakInterval = 4;
                 bot.toggle(mc);
             });
-            boolean shot = false;
+            boolean shot = false, stoodInCave = false;
             for (int i=0; i<1400 && ctx.computeOnClient(mc -> bot.running()); i++) {
                 if (i % 100 == 0) ctx.runOnClient(mc -> System.out.println("Crawl test " + bot.reason() + " "
                         + mc.player.position() + " " + mc.player.getPose() + " " + bot.breaks()));
+                if (!stoodInCave) stoodInCave = ctx.computeOnClient(mc -> mc.player.getBlockX() == 9
+                        && mc.player.getBlockZ() == 0 && mc.player.onGround() && !bot.crawling());
                 if (!shot && ctx.computeOnClient(mc -> bot.progress() >= 15)) {
                     ctx.runOnClient(mc -> {
                         if (!bot.crawling()) throw new AssertionError("Failed to enter 1x1 crawlspace");
@@ -55,6 +59,7 @@ public final class CrawlGameTest implements FabricClientGameTest {
                 }
                 ctx.waitTick();
             }
+            if (!stoodInCave) throw new AssertionError("Did not stand up and cross the dry cave");
             ctx.runOnClient(mc -> {
                 if (bot.status() != BasehunterController.Status.FOUND || !bot.crawling() || bot.progress() < 20
                         || bot.recoveries() != 1)
@@ -66,7 +71,7 @@ public final class CrawlGameTest implements FabricClientGameTest {
                 var p = mc.getPlayerList().getPlayers().getFirst();
                 if (!p.hasPose(Pose.SWIMMING)) throw new AssertionError("Lost crawl pose");
                 if (p.getInventory().countItem(Items.OAK_TRAPDOOR) != 1) throw new AssertionError("Trapdoor not recovered");
-                if (p.getInventory().getItem(3).getDamageValue() != 1) throw new AssertionError("Unexpected axe wear");
+                if (p.getInventory().getItem(3).getDamageValue() != 2) throw new AssertionError("Expected two trapdoor pickups");
                 if (!level.getBlockState(new BlockPos(1,-50,0)).isAir()) throw new AssertionError("Door left behind");
                 for (int x=2; x<=21; x++) {
                     if (x>=8 && x<=11) continue;
@@ -74,8 +79,8 @@ public final class CrawlGameTest implements FabricClientGameTest {
                         throw new AssertionError("Mined the crawlspace roof at " + x);
                 }
                 for (int z=-2; z<=2; z++) for (int x : new int[]{7,12})
-                    if (!level.getBlockState(new BlockPos(x,-51,z)).is(Blocks.STONE))
-                        throw new AssertionError("Opened the cave wall at " + x + "," + z);
+                    if (level.getBlockState(new BlockPos(x,-51,z)).isAir() != (z == 0))
+                        throw new AssertionError("Wrong cave crossing at " + x + "," + z);
                 for (int x=8; x<=11; x++) for (int z : new int[]{-3,3})
                     if (!level.getBlockState(new BlockPos(x,-51,z)).is(Blocks.STONE))
                         throw new AssertionError("Opened a side of the cave");
@@ -91,7 +96,11 @@ public final class CrawlGameTest implements FabricClientGameTest {
             server.runCommand("tp @a 30.5 -49 6.5 90 0");
             ctx.waitTicks(12);
             var input = ctx.computeOnClient(mc -> mc.player.input);
-            ctx.runOnClient(bot::toggle);
+            ctx.runOnClient(mc -> {
+                bot.settings().varyPace = bot.settings().varyRoutes = false;
+                bot.settings().breakInterval = 0;
+                bot.toggle(mc);
+            });
             var crawlView = new TunnelViewProbe();
             ctx.waitFor(mc -> {
                 if (!bot.controlling()) throw new AssertionError("Interrupted crawl entry " + bot.reason());
@@ -106,31 +115,34 @@ public final class CrawlGameTest implements FabricClientGameTest {
                 drops.getFirst().setPos(30.646, -51, 6.125);
                 drops.getFirst().setDeltaMovement(Vec3.ZERO);
             });
+            // X 24 is the sixth column west of the starting position.
+            // Sample all the way to that crossing, then cancel before X 23.
             var next = new BlockPos(24, -51, 6);
-            boolean early = false;
-            for (int i=0; i<600 && ctx.computeOnClient(mc -> bot.running() && bot.progress()<5); i++) {
-                if (ctx.computeOnClient(mc -> mc.player.getBlockX() == 26 && mc.level.getBlockState(next).isAir()))
-                    early = true;
+            double breakGap = Double.NaN;
+            for (int i=0; i<600 && ctx.computeOnClient(mc -> bot.running() && bot.progress()<6); i++) {
+                if (Double.isNaN(breakGap) && ctx.computeOnClient(mc -> mc.level.getBlockState(next).isAir()))
+                    breakGap = ctx.computeOnClient(mc -> mc.player.getBoundingBox().minX - (next.getX() + 1));
                 if (i >= 7) ctx.runOnClient(mc -> crawlView.sample(mc.player, 90));
                 ctx.waitTick();
             }
-            if (!early) throw new AssertionError("Crawl waited for arrival before cutting ahead");
-            boolean issued = ctx.computeOnClient(mc -> {
-                if (!bot.running() || bot.progress()!=5 || !bot.crawling() || mc.player.getBlockY()!=-51)
+            if (!(breakGap >= 0 && breakGap < .35))
+                throw new AssertionError("Wrong distance to westbound crawl face " + breakGap);
+            ctx.runOnClient(mc -> {
+                if (!bot.running() || bot.progress()!=6 || !bot.crawling() || mc.player.getBlockY()!=-51)
                     throw new AssertionError("Failed to enter after descent " + bot.reason() + " " + mc.player.position());
                 crawlView.verify("crawl");
-                // The next instant cut can already be in flight on arrival.
-                boolean cut = mc.level.getBlockState(next.west()).isAir();
+                if (mc.level.getBlockState(next.west()).isAir())
+                    throw new AssertionError("Mined through the next face before reaching it");
                 bot.toggle(mc);
-                if (bot.running() || mc.player.input != input) throw new AssertionError("Toggle did not release control");
-                return cut;
+                if (bot.running() || mc.player.input != input || mc.player.isShiftKeyDown())
+                    throw new AssertionError("Toggle did not release control");
             });
             ctx.waitTicks(12);
             server.runOnServer(mc -> {
                 var inv = mc.getPlayerList().getPlayers().getFirst().getInventory();
                 if (inv.countItem(Items.COPPER_TRAPDOOR)!=1 || inv.countItem(Items.IRON_TRAPDOOR)!=1)
                     throw new AssertionError("Trapdoor inventory changed");
-                if (!mc.overworld().getBlockState(next).isAir() || mc.overworld().getBlockState(next.west()).isAir() != issued
+                if (!mc.overworld().getBlockState(next).isAir() || mc.overworld().getBlockState(next.west()).isAir()
                         || !mc.overworld().getBlockState(next.west(2)).is(Blocks.STONE)
                         || !mc.overworld().getBlockState(next.above()).is(Blocks.STONE))
                     throw new AssertionError("Mined after toggle off");

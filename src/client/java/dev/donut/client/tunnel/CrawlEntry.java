@@ -50,13 +50,13 @@ final class CrawlEntry {
         tunnel = new TunnelPlanner.Step(doorway, inside, true);
     }
 
-    static CrawlEntry prepare(Minecraft mc, TunnelPlanner.Step entrance, Direction heading, boolean avoidCaves) {
+    static CrawlEntry prepare(Minecraft mc, TunnelPlanner.Step entrance, Direction heading) {
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
             var stack = mc.player.getInventory().getItem(i);
             if (!stack.is(ItemTags.TRAPDOORS) || stack.is(Items.IRON_TRAPDOOR)
                     || !(stack.getItem() instanceof BlockItem item) || !(item.getBlock() instanceof TrapDoorBlock)) continue;
             var entry = new CrawlEntry(mc.player, entrance, heading, item.getBlock());
-            if (SafetyChecks.routeRisk(mc.level, entry.tunnel, avoidCaves) != null
+            if (!SafetyChecks.roof(mc.level, entry.inside.above()) || SafetyChecks.inspect(mc.level, entry.tunnel) != null
                     || mc.level.hasNeighborSignal(entry.door)) return null;
             return entry;
         }
@@ -101,6 +101,7 @@ final class CrawlEntry {
 
     String risk(Minecraft mc) {
         var level = mc.level;
+        if (!SafetyChecks.roof(level, inside.above())) return "Crawl roof changed";
         var floor = SafetyChecks.floor(level, doorway.below());
         if (floor != null) return floor.message();
         var issue = SafetyChecks.inspect(level, tunnel);

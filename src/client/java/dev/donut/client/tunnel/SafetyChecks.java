@@ -44,10 +44,57 @@ final class SafetyChecks {
         return null;
     }
 
+    /** Look through a short air gap, without opening an unknown drop or
+     * punching through the intended landing. Also check the shaft walls. */
+    static Obstacle landing(ClientLevel level, BlockPos cut, int targetY) {
+        if (!known(level, cut)) return unknown(cut);
+        var state = level.getBlockState(cut);
+        if (!state.isAir() && !terrain(state)) return new Obstacle(Risk.PROTECTED, cut, "Protected shaft");
+        for (int depth = 0; depth <= 2; depth++) {
+            BlockPos pos = cut.below(depth);
+            if (pos.getY() < targetY) return new Obstacle(Risk.DROP, pos, "Drop below target");
+            for (var dir : Direction.Plane.HORIZONTAL) {
+                var wall = pos.relative(dir);
+                if (!known(level, wall)) return unknown(wall);
+                var neighbor = level.getBlockState(wall);
+                if (!neighbor.getFluidState().isEmpty()) return fluid(wall);
+                if (neighbor.is(Blocks.FIRE) || neighbor.is(Blocks.SOUL_FIRE) || neighbor.is(Blocks.TNT))
+                    return new Obstacle(Risk.BLOCKED, wall, "Hazard");
+            }
+            var below = pos.below();
+            if (!known(level, below)) return unknown(below);
+            if (!level.getBlockState(below).isAir()) return floor(level, below);
+        }
+        return new Obstacle(Risk.DROP, cut, "Unsafe shaft drop");
+    }
+
+    static boolean canClearHeadroom(ClientLevel level, BlockPos pos) {
+        if (!known(level, pos)) return false;
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir()) return true;
+        if (!terrain(state) || !state.getFluidState().isEmpty() || state.getDestroySpeed(level, pos) < 0)
+            return false;
+        for (var d : Direction.values()) {
+            BlockPos near = pos.relative(d);
+            if (!known(level, near)) return false;
+            var n = level.getBlockState(near);
+            if (!n.getFluidState().isEmpty() || n.hasBlockEntity() || n.is(Blocks.TNT)
+                    || n.is(Blocks.FIRE) || n.is(Blocks.SOUL_FIRE) || n.is(Blocks.POINTED_DRIPSTONE)
+                    || d == Direction.UP && n.getBlock() instanceof FallingBlock) return false;
+        }
+        return true;
+    }
+
     static Obstacle inspect(ClientLevel level, TunnelPlanner.Step step) {
         var ground = floor(level, step.to().below());
         if (ground != null) return ground;
-        if (step.crawl() && !roof(level, step.to().above())) return cave(step.to().above());
+        if (step.crawl() && !roof(level, step.to().above())) {
+            // At an open exit vanilla will stand the player up. Validate the
+            // entire standing volume, including the new overhead hazards.
+            if (!known(level, step.to().above()) || !level.getBlockState(step.to().above()).isAir())
+                return new Obstacle(Risk.CAVE, step.to().above(), "Unsafe crawl roof");
+            step = new TunnelPlanner.Step(step.from(), step.to());
+        }
         for (BlockPos p : step.cuts()) {
             if (!known(level, p)) return unknown(p);
             BlockState s = level.getBlockState(p);
@@ -78,23 +125,6 @@ final class SafetyChecks {
         return null;
     }
 
-    /** Check before the first cut. Preserve a wall between our tunnel and open chambers.
-     * Ignore the entrance behind us, the open surface, and isolated pockets of air. */
-    static Obstacle routeRisk(ClientLevel level, TunnelPlanner.Step step, boolean avoidCaves) {
-        var obstacle = inspect(level, step);
-        if (obstacle != null) return obstacle;
-        var to = step.to();
-        if (!avoidCaves || (to.getY() > 0 && level.canSeeSky(step.from()))) return null;
-        if (chamber(level, to, step.from())) return cave(to);
-        for (var direction : Direction.Plane.HORIZONTAL) {
-            var near = to.relative(direction);
-            if (near.getX() == step.from().getX() && near.getZ() == step.from().getZ()) continue;
-            if (chamber(level, near, step.from())) return cave(near);
-        }
-        if (chamber(level, step.top().above(), step.from())) return cave(step.top().above());
-        return null;
-    }
-
     static boolean roof(ClientLevel level, BlockPos p) {
         if (!known(level, p)) return false;
         var state = level.getBlockState(p);
@@ -102,13 +132,13 @@ final class SafetyChecks {
                 && !(state.getBlock() instanceof FallingBlock) && state.getFluidState().isEmpty();
     }
 
-    private static boolean chamber(ClientLevel level, BlockPos p, BlockPos from) {
-        if (!open(level, p)) return false;
-        for (var d : Direction.Plane.HORIZONTAL) {
-            var q = p.relative(d);
-            if (q.getX() == from.getX() && q.getZ() == from.getZ()) continue;
-            if (open(level, q)) return true;
-        }
+    /** A preference for shelter only applies inside a broad opening. A
+     * straight tunnel or a wall beside a cave costs nothing extra. */
+    static boolean chamber(ClientLevel level, BlockPos p) {
+        if (!open(level, p) || p.getY() > 0 && level.canSeeSky(p)) return false;
+        int sides = 0;
+        for (var d : Direction.Plane.HORIZONTAL)
+            if (open(level, p.relative(d)) && ++sides >= 3) return true;
         return false;
     }
 
@@ -116,8 +146,6 @@ final class SafetyChecks {
         return known(level, p) && known(level, p.above()) && level.getBlockState(p).isAir()
                 && level.getBlockState(p.above()).isAir();
     }
-
-    private static Obstacle cave(BlockPos p) { return new Obstacle(Risk.CAVE, p, "Cave opening"); }
 
     private static boolean known(ClientLevel level, BlockPos pos) {
         return !level.isOutsideBuildHeight(pos) && level.getWorldBorder().isWithinBounds(pos)

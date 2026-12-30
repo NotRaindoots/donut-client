@@ -28,7 +28,7 @@ final class TunnelPathfinder {
     private final Direction sideDirection;
     private final ToDoubleFunction<Step> miningTicks;
     private final boolean crawl;
-    private final int goalSide, walkTicks, width;
+    private final int goalForward, goalSide, walkTicks, width;
     private Node alternate;
     private int serial;
     private List<Step> result;
@@ -38,6 +38,11 @@ final class TunnelPathfinder {
     }
 
     TunnelPathfinder(TunnelPlanner route, BlockPos origin, boolean crawl, ToDoubleFunction<Step> miningTicks, int width) {
+        this(route, origin, crawl, miningTicks, width, null);
+    }
+
+    TunnelPathfinder(TunnelPlanner route, BlockPos origin, boolean crawl, ToDoubleFunction<Step> miningTicks,
+                     int width, GlobalSurvey.Leg survey) {
         this.route = route;
         this.width = width;
         this.miningTicks = miningTicks;
@@ -45,8 +50,12 @@ final class TunnelPathfinder {
         if (origin.getY() != route.targetY()) throw new IllegalArgumentException("A* requires level tunnel depth");
         walkTicks = crawl ? 16 : 8;
         sideDirection = route.heading().getClockWise();
-        int offset = (route.start().getX() - origin.getX()) * sideDirection.getStepX()
-                + (route.start().getZ() - origin.getZ()) * sideDirection.getStepZ();
+        // A survey leg can outlive its original route after a restart. Keep
+        // its planned line, and never queue cuts past the upcoming turn.
+        var line = survey == null ? route.start() : survey.end();
+        goalForward = survey == null ? AHEAD : Math.clamp(survey.remaining(origin), 1, AHEAD);
+        int offset = (line.getX() - origin.getX()) * sideDirection.getStepX()
+                + (line.getZ() - origin.getZ()) * sideDirection.getStepZ();
         goalSide = Math.clamp(offset, -width, width);
         best.put(origin, 0.0);
         open.add(new Node(origin, 0, 0, 0, estimate(0, 0), serial++, null, null));
@@ -54,7 +63,7 @@ final class TunnelPathfinder {
 
     // Manhattan distance times the cheapest legal movement. Ignoring mining is admissible.
     private int estimate(int forward, int side) {
-        return (AHEAD - forward + Math.abs(side - goalSide)) * walkTicks;
+        return (goalForward - forward + Math.abs(side - goalSide)) * walkTicks;
     }
 
     /** Returns null while planning, an empty path if even partial forward progress is impossible. */
@@ -67,7 +76,7 @@ final class TunnelPathfinder {
             if (node.forward > 0 && (alternate == null || node.forward > alternate.forward
                     || node.forward == alternate.forward && node.priority() < alternate.priority())) alternate = node;
 
-            if (node.forward < AHEAD)
+            if (node.forward < goalForward)
                 visit(node, route.next(node.at, crawl), node.forward + 1, node.side);
             if (node.side > -width)
                 visit(node, new Step(node.at, node.at.relative(sideDirection.getOpposite()), crawl), node.forward, node.side-1);

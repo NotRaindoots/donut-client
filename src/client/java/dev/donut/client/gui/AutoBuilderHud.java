@@ -21,7 +21,8 @@ public final class AutoBuilderHud {
         while (UiPaint.width(font, reason) > 300 && reason.length() > 4)
             reason = reason.substring(0, reason.length() - 4) + "...";
         int w = Math.max(210, Math.max(UiPaint.width(font, status), UiPaint.width(font, reason)) + 20);
-        UiPaint.round(g, 9, y, w, 45, 7, 0xDA101117);
+        UiPaint.shadow(g, 9, y + 2, w, 45, 7, 0x52000000);
+        UiPaint.gradient(g, 9, y, w, 45, 7, 0xDA191C26, 0xDA101117);
         UiPaint.text(g, font, status, 19, y + 8, 0xFFF0F2F6);
         UiPaint.smallText(g, font, reason, 19, y + 22, 0xFFB4B4C8);
         UiPaint.round(g, 19, y + 36, w - 20, 2, 1, 0xFF303040);

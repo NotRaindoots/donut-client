@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -41,14 +40,14 @@ public final class SoundIncidentScreen extends Screen {
         return out;
     }
     @Override protected void init(){
-        addRenderableWidget(Button.builder(Component.literal("Previous"),b->{if(page>0)page--;}).bounds(14,height-30,90,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Next"),b->{if((page+1)*perPage()<lines().size())page++;}).bounds(108,height-30,90,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"),b->onClose()).bounds(width-104,height-30,90,20).build());
+        addRenderableWidget(UiButton.action(Component.literal("Previous"),b->{if(page>0)page--;}).bounds(14,height-30,90,20));
+        addRenderableWidget(UiButton.action(Component.literal("Next"),b->{if((page+1)*perPage()<lines().size())page++;}).bounds(108,height-30,90,20));
+        addRenderableWidget(UiButton.action(Component.literal("Done"),b->onClose()).bounds(width-104,height-30,90,20));
     }
     @Override public void render(GuiGraphics g,int mx,int my,float delta){
-        g.fill(0,0,width,height,0xF0101722);g.drawCenteredString(font,"Sound event evidence - page "+(page+1),width/2,12,0xFFF1F5FB);
+        UiPaint.backdrop(g, width, height);UiPaint.center(g, font,"Sound event evidence - page "+(page+1),width/2,12,0xFFF1F5FB);
         var lines=lines();page=Math.clamp(page,0,Math.max(0,(lines.size()-1)/perPage()));
-        for(int n=page*perPage();n<Math.min(lines.size(),(page+1)*perPage());n++)g.drawString(font,font.plainSubstrByWidth(lines.get(n).replaceAll("[\\p{Cntrl}§]",""),width-28),14,38+(n-page*perPage())*12,0xFFCCD8E6,false);
+        for(int n=page*perPage();n<Math.min(lines.size(),(page+1)*perPage());n++)UiPaint.text(g, font,UiPaint.fit(font, lines.get(n).replaceAll("[\\p{Cntrl}§]",""),width-28),14,38+(n-page*perPage())*12,0xFFCCD8E6);
         super.render(g,mx,my,delta);
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){page=Math.clamp(page-(int)Math.signum(vertical),0,Math.max(0,(lines().size()-1)/perPage()));return true;}

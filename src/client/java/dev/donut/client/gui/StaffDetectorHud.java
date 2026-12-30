@@ -22,10 +22,10 @@ public final class StaffDetectorHud {
         if (views.isEmpty()) { lines.add("No staff presence observed"); colors.add(0xFFB5C9DA); }
         if (views.size() > settings.maxHudRows) { lines.add("+" + (views.size() - settings.maxHudRows) + " more in staff list"); colors.add(0xFFB5C9DA); }
         lines.add("Hidden presence is unknown"); colors.add(0xFF9CAFC1);
-        int w = Math.min(Math.min(460, g.guiWidth() - 16), lines.stream().mapToInt(mc.font::width).max().orElse(100) + 16);
+        int w = Math.min(Math.min(460, g.guiWidth() - 16), lines.stream().mapToInt(line -> UiPaint.width(mc.font, line)).max().orElse(100) + 16);
         int x = 8, y = 8, h = 12 + lines.size() * 12;
-        UiPaint.round(g, x, y, w, h, 5, 0xD0141C27);
+        UiPaint.gradient(g, x, y, w, h, 5, 0xD01C2531, 0xD0111923);
         for (int index = 0; index < lines.size(); index++)
-            g.drawString(mc.font, mc.font.plainSubstrByWidth(lines.get(index), Math.max(1, w - 16)), x + 8, y + 7 + index * 12, colors.get(index), false);
+            UiPaint.text(g, mc.font, UiPaint.fit(mc.font, lines.get(index), Math.max(1, w - 16)), x + 8, y + 7 + index * 12, colors.get(index));
     }
 }

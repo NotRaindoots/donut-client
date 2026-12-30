@@ -29,11 +29,11 @@ public final class BlockEspHud {
             text.add(label); colors.add(0xFF000000 | (kind == OreMarker.Kind.EMERALD ? settings.emeraldColor : settings.coalColor));
         }
         int maxWidth = Math.max(80, graphics.guiWidth() - 24);
-        int w = text.stream().mapToInt(client.font::width).max().orElse(100) + 16;
+        int w = text.stream().mapToInt(line -> UiPaint.width(client.font, line)).max().orElse(100) + 16;
         w = Math.min(w, maxWidth);
         int h = text.size() * 12 + 12, x = 8, y = graphics.guiHeight() - h - 8;
-        UiPaint.round(graphics, x, y, w, h, 5, 0xC0141C27);
-        for (int i = 0; i < text.size(); i++) graphics.drawString(client.font,
-                client.font.plainSubstrByWidth(text.get(i), w - 16), x + 8, y + 7 + i * 12, colors.get(i), false);
+        UiPaint.gradient(graphics, x, y, w, h, 5, 0xD01C2531, 0xD0111923);
+        for (int i = 0; i < text.size(); i++) UiPaint.text(graphics, client.font,
+                UiPaint.fit(client.font, text.get(i), w - 16), x + 8, y + 7 + i * 12, colors.get(i));
     }
 }

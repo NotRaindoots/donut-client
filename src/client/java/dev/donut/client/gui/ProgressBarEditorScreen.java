@@ -3,7 +3,6 @@ package dev.donut.client.gui;
 import dev.donut.client.config.ClientConfig;
 import dev.donut.client.input.ModuleKeybinds;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -30,14 +29,14 @@ public final class ProgressBarEditorScreen extends Screen {
     @Override protected void init() {
         dragging = false;
         int buttonWidth = Math.min(132, Math.max(60, (width - 32) / 2));
-        addRenderableWidget(Button.builder(Component.literal("Reset position"), button -> {
+        addRenderableWidget(UiButton.action(Component.literal("Reset position"), button -> {
             config.progressBar.x = .5;
             config.progressBar.y = .12;
             dirty = true;
             flush();
-        }).bounds(width / 2 - buttonWidth - 4, height - 32, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-                .bounds(width / 2 + 4, height - 32, buttonWidth, 20).build());
+        }).bounds(width / 2 - buttonWidth - 4, height - 32, buttonWidth, 20));
+        addRenderableWidget(UiButton.action(Component.literal("Done"), button -> onClose())
+                .bounds(width / 2 + 4, height - 32, buttonWidth, 20));
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float delta) {

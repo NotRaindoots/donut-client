@@ -16,8 +16,11 @@ public final class TunnelRouteGameTest implements FabricClientGameTest {
     private final BasehunterController bot = BasehunterController.get();
 
     @Override public void runTest(ClientGameTestContext ctx) {
-        try (var world = ctx.worldBuilder().create()) {
+        try (var fixed = new FixedTunnelSettings(ctx); var world = ctx.worldBuilder().create()) {
             var server = world.getServer();
+            // This fixture verifies an indefinitely straight heading. The
+            // global survey has its own corner, restart and coverage checks.
+            ctx.runOnClient(mc -> bot.settings().globalExploration = false);
             server.runCommand("difficulty peaceful");
             server.runCommand("gamemode survival @a");
             checkDifferentBlock(ctx, server);
@@ -34,6 +37,7 @@ public final class TunnelRouteGameTest implements FabricClientGameTest {
             ctx.runOnClient(mc -> {
                 bot.cancel();
                 bot.settings().targetY = -51;
+                bot.settings().globalExploration = true;
                 bot.settings().actionDelay = 0;
             });
         }
@@ -170,7 +174,7 @@ public final class TunnelRouteGameTest implements FabricClientGameTest {
         var straightView = new TunnelViewProbe();
         for (int tick=0; tick<expectedCuts*25 && ctx.computeOnClient(mc -> bot.running() && bot.progress() < distance); tick++) {
             ctx.runOnClient(mc -> {
-                if (bot.breaks() > route.descent()) straightView.sample(mc.player, route.heading().toYRot());
+                if (bot.breaks() > route.descent()) straightView.sampleTwoHigh(mc.player, route.heading().toYRot());
             });
             if (tick % 500 == 0) ctx.runOnClient(mc -> System.out.println("Tunnel progress " + mc.player.blockPosition() + " " + bot.breaks()));
             ctx.waitTick();

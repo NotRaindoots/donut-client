@@ -10,7 +10,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -48,18 +47,18 @@ public final class SoundSettingsScreen extends Screen {
     @Override protected void init(){
         labels.clear();
         int tabWidth=Math.max(40,Math.min(100,(width-28)/TABS.size()));int tabX=(width-tabWidth*TABS.size())/2;
-        for(int n=0;n<TABS.size();n++){String chosen=TABS.get(n);addRenderableWidget(Button.builder(Component.literal((tab.equals(chosen)?"> ":"")+chosen),b->{tab=chosen;page=0;query="";rebuildWidgets();}).bounds(tabX+n*tabWidth,30,tabWidth-2,20).build());}
-        EditBox search=addRenderableWidget(new EditBox(font,14,56,width-28,20,Component.literal("Search settings")));
+        for(int n=0;n<TABS.size();n++){String chosen=TABS.get(n);addRenderableWidget(UiButton.action(Component.literal((tab.equals(chosen)?"> ":"")+chosen),b->{tab=chosen;page=0;query="";rebuildWidgets();}).bounds(tabX+n*tabWidth,30,tabWidth-2,20));}
+        EditBox search=addRenderableWidget(new UiEditBox(font,14,56,width-28,20,Component.literal("Search settings")));
         search.setMaxLength(80);search.setValue(query);search.setHint(Component.literal("Search all sound preferences"));
         search.setResponder(v->{query=v;page=0;rebuildSettingRows();});
         buildRows();
-        addRenderableWidget(Button.builder(Component.literal("Previous"),b->{if(page>0){page--;rebuildWidgets();}}).bounds(14,height-52,85,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Next"),b->{if((page+1)*perPage()<fields().size()){page++;rebuildWidgets();}}).bounds(103,height-52,85,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Rules / areas"),b->minecraft.setScreen(new SoundRulesScreen(this,config,save))).bounds(width-230,height-52,105,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Advanced JSON"),b->minecraft.setScreen(new SoundSettingsJsonScreen(this,config,save))).bounds(width-121,height-52,107,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Preview / move"),b->minecraft.setScreen(new SoundAlertEditorScreen(this,config,save,false))).bounds(14,height-27,105,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Reset "+tab.toLowerCase(Locale.ROOT)),b->resetGroup()).bounds(123,height-27,120,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"),b->onClose()).bounds(width-99,height-27,85,20).build());
+        addRenderableWidget(UiButton.action(Component.literal("Previous"),b->{if(page>0){page--;rebuildWidgets();}}).bounds(14,height-52,85,20));
+        addRenderableWidget(UiButton.action(Component.literal("Next"),b->{if((page+1)*perPage()<fields().size()){page++;rebuildWidgets();}}).bounds(103,height-52,85,20));
+        addRenderableWidget(UiButton.action(Component.literal("Rules / areas"),b->minecraft.setScreen(new SoundRulesScreen(this,config,save))).bounds(width-230,height-52,105,20));
+        addRenderableWidget(UiButton.action(Component.literal("Advanced JSON"),b->minecraft.setScreen(new SoundSettingsJsonScreen(this,config,save))).bounds(width-121,height-52,107,20));
+        addRenderableWidget(UiButton.action(Component.literal("Preview / move"),b->minecraft.setScreen(new SoundAlertEditorScreen(this,config,save,false))).bounds(14,height-27,105,20));
+        addRenderableWidget(UiButton.action(Component.literal("Reset "+tab.toLowerCase(Locale.ROOT)),b->resetGroup()).bounds(123,height-27,120,20));
+        addRenderableWidget(UiButton.action(Component.literal("Done"),b->onClose()).bounds(width-99,height-27,85,20));
     }
     // A new screen instance preserves search focus/cursor while rebuilding the rows on the next tick.
     private boolean refresh;
@@ -72,10 +71,10 @@ public final class SoundSettingsScreen extends Screen {
             Field field=fields.get(n);int y=84+(n-page*perPage())*30;
             labels.add(new Label(label(field.getName()),18,y+6));
             try{
-                if(field.getType()==boolean.class){addRenderableWidget(Button.builder(Component.literal(field.getBoolean(config.soundDetector)?"On":"Off"),b->{try{field.setBoolean(config.soundDetector,!field.getBoolean(config.soundDetector));changed();b.setMessage(Component.literal(field.getBoolean(config.soundDetector)?"On":"Off"));}catch(ReflectiveOperationException e){status="Unable to change preference.";}}).bounds(width-valueWidth-14,y,valueWidth,20).build());}
-                else if(field.getName().equals("material")){addRenderableWidget(Button.builder(Component.literal(field.get(config.soundDetector).toString()),b->{try{var options=List.of("Glass","Solid","Minimal");String current=field.get(config.soundDetector).toString();field.set(config.soundDetector,options.get((options.indexOf(current)+1)%options.size()));changed();b.setMessage(Component.literal(field.get(config.soundDetector).toString()));}catch(ReflectiveOperationException e){status="Unable to change material.";}}).bounds(width-valueWidth-14,y,valueWidth,20).build());}
+                if(field.getType()==boolean.class){addRenderableWidget(UiButton.action(Component.literal(field.getBoolean(config.soundDetector)?"On":"Off"),b->{try{field.setBoolean(config.soundDetector,!field.getBoolean(config.soundDetector));changed();b.setMessage(Component.literal(field.getBoolean(config.soundDetector)?"On":"Off"));}catch(ReflectiveOperationException e){status="Unable to change preference.";}}).bounds(width-valueWidth-14,y,valueWidth,20));}
+                else if(field.getName().equals("material")){addRenderableWidget(UiButton.action(Component.literal(field.get(config.soundDetector).toString()),b->{try{var options=List.of("Glass","Solid","Minimal");String current=field.get(config.soundDetector).toString();field.set(config.soundDetector,options.get((options.indexOf(current)+1)%options.size()));changed();b.setMessage(Component.literal(field.get(config.soundDetector).toString()));}catch(ReflectiveOperationException e){status="Unable to change material.";}}).bounds(width-valueWidth-14,y,valueWidth,20));}
                 else{
-                    EditBox edit=addRenderableWidget(new EditBox(font,width-valueWidth-14,y,valueWidth,20,Component.literal(label(field.getName()))));
+                    EditBox edit=addRenderableWidget(new UiEditBox(font,width-valueWidth-14,y,valueWidth,20,Component.literal(label(field.getName()))));
                     edit.setMaxLength(field.getType()==String.class?256:32);
                     String value=field.getName().endsWith("Color")?String.format(Locale.ROOT,"#%06X",field.getInt(config.soundDetector)&0xFFFFFF):String.valueOf(field.get(config.soundDetector));edit.setValue(value);
                     edit.setResponder(v->{try{
@@ -99,9 +98,9 @@ public final class SoundSettingsScreen extends Screen {
     }
     static String label(String text){String spaced=text.replaceAll("([a-z])([A-Z])","$1 $2");return Character.toUpperCase(spaced.charAt(0))+spaced.substring(1);}
     @Override public void render(GuiGraphics g,int mx,int my,float delta){
-        g.fill(0,0,width,height,0xF0101722);g.drawCenteredString(font,"Sound Detector - "+tab,width/2,12,0xFFF1F5FB);
-        for(Label l:labels)g.drawString(font,font.plainSubstrByWidth(l.text,width/2-30),l.x,l.y,0xFFCCD8E6,false);
-        g.drawString(font,font.plainSubstrByWidth(status,width-28),14,height-66,0xFF9FBCD3,false);
+        UiPaint.backdrop(g, width, height);UiPaint.center(g, font,"Sound Detector - "+tab,width/2,12,0xFFF1F5FB);
+        for(Label l:labels)UiPaint.text(g, font,UiPaint.fit(font, l.text,width/2-30),l.x,l.y,0xFFCCD8E6);
+        UiPaint.text(g, font,UiPaint.fit(font, status,width-28),14,height-66,0xFF9FBCD3);
         super.render(g,mx,my,delta);
     }
     @Override public void onClose(){changed();minecraft.setScreen(parent);}

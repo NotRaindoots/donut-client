@@ -13,92 +13,22 @@ import org.joml.Matrix3x2fc;
 
 import java.util.Arrays;
 
-/**
- * Float vector geometry with a one-framebuffer-pixel coverage fringe. The regular GUI
- * pipeline interpolates alpha across that fringe, so edges stay smooth at fractional
- * menu scales without textures, shader changes, or one draw submission per pixel.
- */
+/** Shared analytic panels, with tessellation retained for custom icon paths. */
 final class SmoothGeometry {
     private SmoothGeometry() { }
 
     /** Individual corner flags for the connected Spectre HUD rows. */
     static void corners(GuiGraphics g, float x, float y, float w, float h, float radius, int flags, int color) {
-        if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
-        Mesh mesh = new Mesh(g);
-        float r = Math.clamp(radius, 0, Math.min(w, h) / 2);
-        int segments = segments(r, mesh.pixel);
-        float[] inner = cornerPath(x, y, w, h, r, flags, mesh.pixel / 2, segments);
-        float[] outer = cornerPath(x, y, w, h, r, flags, -mesh.pixel / 2, segments);
-        mesh.fill(inner, x + w / 2, y + h / 2, color);
-        mesh.band(inner, color, outer, color & 0xFFFFFF);
-        mesh.submit(g);
-    }
-
-    private static float[] cornerPath(float x, float y, float w, float h, float radius,
-                                       int flags, float inset, int segments) {
-        float left = x + inset, top = y + inset, right = x + w - inset, bottom = y + h - inset;
-        float[] points = new float[(segments + 1) * 8];
-        int[] bits = {32, 128, 64, 16};
-        int p = 0;
-        for (int corner = 0; corner < 4; corner++) {
-            float r = (flags & bits[corner]) == 0 ? 0 : Math.max(0, radius - inset);
-            float cx = corner < 2 ? right - r : left + r;
-            float cy = corner == 0 || corner == 3 ? top + r : bottom - r;
-            for (int i = 0; i <= segments; i++) {
-                double a = (corner - 1 + i / (double) segments) * Math.PI / 2;
-                points[p++] = cx + (float) Math.cos(a) * r;
-                points[p++] = cy + (float) Math.sin(a) * r;
-            }
-        }
-        return points;
+        GlassPanel.shape(g, x, y, w, h, radius, color, color, flags >> 4, 0, 0, 1);
     }
 
     static void rounded(GuiGraphics g, float x, float y, float w, float h, float radius,
                         float stroke, int color) {
-        if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
-        Mesh mesh = new Mesh(g);
-        float r = Math.clamp(radius, 0, Math.min(w, h) / 2);
-        int segments = segments(r, mesh.pixel);
-        float aa = mesh.pixel / 2;
-        if (stroke <= 0 || stroke * 2 >= Math.min(w, h)) {
-            float inset = Math.min(aa, Math.min(w, h) / 2);
-            int covered = opacity(color, Math.min(1, Math.min(w, h) / mesh.pixel));
-            float[] inner = rectangle(x, y, w, h, r, inset, segments);
-            mesh.fill(inner, x + w / 2, y + h / 2, covered);
-            mesh.band(inner, covered, rectangle(x, y, w, h, r, -aa, segments), color & 0xFFFFFF);
-        } else {
-            float middle = Math.min(stroke / 2, aa);
-            int covered = opacity(color, Math.min(1, stroke / mesh.pixel));
-            float[] outer = rectangle(x, y, w, h, r, middle, segments);
-            float[] inner = rectangle(x, y, w, h, r, stroke - middle, segments);
-            mesh.band(outer, covered, rectangle(x, y, w, h, r, -aa, segments), color & 0xFFFFFF);
-            mesh.band(inner, covered, outer, covered);
-            mesh.band(rectangle(x, y, w, h, r, stroke + aa, segments), color & 0xFFFFFF, inner, covered);
-        }
-        mesh.submit(g);
+        GlassPanel.shape(g, x, y, w, h, radius, color, color, 15, stroke, 0, 1);
     }
 
     static void shadow(GuiGraphics g, float x, float y, float w, float h, float radius, int color) {
-        if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
-        Mesh mesh = new Mesh(g);
-        float blur = Math.max(6, radius * 1.5f);
-        float r = Math.clamp(radius, 0, Math.min(w, h) / 2);
-        float innerInset = Math.min(blur * .45f, Math.min(w, h) * .4f);
-        int segments = segments(r + blur, mesh.pixel);
-        float[] previous = rectangle(x, y, w, h, r, innerInset, segments);
-        mesh.fill(previous, x + w / 2, y + h / 2, color);
-        int previousColor = color;
-        // Non-overlapping bands avoid dark seams and preserve the requested peak opacity.
-        for (int i = 1; i <= 12; i++) {
-            float t = i / 12f;
-            float fade = 1 - t * t * (3 - 2 * t);
-            int nextColor = opacity(color, fade);
-            float[] next = rectangle(x, y, w, h, r, innerInset - (innerInset + blur) * t, segments);
-            mesh.band(previous, previousColor, next, nextColor);
-            previous = next;
-            previousColor = nextColor;
-        }
-        mesh.submit(g);
+        GlassPanel.shape(g, x, y, w, h, radius, color, color, 15, 0, Math.max(6, radius * 1.5f), 1);
     }
 
     static void line(GuiGraphics g, float x1, float y1, float x2, float y2, float width, int color) {
@@ -136,26 +66,6 @@ final class SmoothGeometry {
 
     private static int segments(float radius, float pixel) {
         return Math.clamp((int) Math.ceil(Math.sqrt(radius / pixel) * 1.4), 4, 32);
-    }
-
-    /** Clockwise contour, with matching vertex counts for all inset distances. */
-    private static float[] rectangle(float x, float y, float w, float h, float radius,
-                                     float inset, int segments) {
-        inset = Math.min(inset, Math.min(w, h) / 2);
-        float left = x + inset, top = y + inset, right = x + w - inset, bottom = y + h - inset;
-        float r = Math.max(0, radius - inset);
-        float[] points = new float[(segments + 1) * 8];
-        int p = 0;
-        for (int corner = 0; corner < 4; corner++) {
-            float cx = corner == 0 || corner == 1 ? right - r : left + r;
-            float cy = corner == 0 || corner == 3 ? top + r : bottom - r;
-            for (int i = 0; i <= segments; i++) {
-                double angle = (corner - 1 + i / (double) segments) * Math.PI / 2;
-                points[p++] = cx + (float) Math.cos(angle) * r;
-                points[p++] = cy + (float) Math.sin(angle) * r;
-            }
-        }
-        return points;
     }
 
     private static float[] capsule(float x1, float y1, float x2, float y2, float radius,

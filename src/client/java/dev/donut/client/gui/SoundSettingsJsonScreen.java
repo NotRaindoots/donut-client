@@ -6,7 +6,6 @@ import com.google.gson.JsonParser;
 import dev.donut.client.config.ClientConfig;
 import dev.donut.client.config.SoundDetectorSettings;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -24,10 +23,10 @@ public final class SoundSettingsJsonScreen extends Screen {
         editor=addRenderableWidget(MultiLineEditBox.builder().setX(14).setY(48).setShowBackground(true).setShowDecorations(true).build(font,width-28,Math.max(40,height-106),Component.literal("Sound preferences JSON")));
         editor.setCharacterLimit(60000);editor.setValue(draft);editor.setValueListener(v->draft=v);
         int bw=Math.min(120,(width-40)/4),left=(width-(bw+4)*4+4)/2;
-        addRenderableWidget(Button.builder(Component.literal("Apply"),b->apply()).bounds(left,height-30,bw,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Copy"),b->{minecraft.keyboardHandler.setClipboard(draft);status="Copied preferences to clipboard.";}).bounds(left+bw+4,height-30,bw,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Paste"),b->{String clipboard=minecraft.keyboardHandler.getClipboard();if(clipboard.length()<=60000){editor.setValue(clipboard);status="Review, then choose Apply.";}else status="Import is too large (maximum 60,000 characters).";}).bounds(left+2*(bw+4),height-30,bw,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"),b->onClose()).bounds(left+3*(bw+4),height-30,bw,20).build());
+        addRenderableWidget(UiButton.action(Component.literal("Apply"),b->apply()).bounds(left,height-30,bw,20));
+        addRenderableWidget(UiButton.action(Component.literal("Copy"),b->{minecraft.keyboardHandler.setClipboard(draft);status="Copied preferences to clipboard.";}).bounds(left+bw+4,height-30,bw,20));
+        addRenderableWidget(UiButton.action(Component.literal("Paste"),b->{String clipboard=minecraft.keyboardHandler.getClipboard();if(clipboard.length()<=60000){editor.setValue(clipboard);status="Review, then choose Apply.";}else status="Import is too large (maximum 60,000 characters).";}).bounds(left+2*(bw+4),height-30,bw,20));
+        addRenderableWidget(UiButton.action(Component.literal("Cancel"),b->onClose()).bounds(left+3*(bw+4),height-30,bw,20));
     }
     private void apply(){
         try{
@@ -44,7 +43,7 @@ public final class SoundSettingsJsonScreen extends Screen {
             result.sanitize();config.soundDetector=result;save.run();status="Applied validated preferences.";
         }catch(RuntimeException e){status="Could not apply: "+e.getMessage();}
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float delta){g.fill(0,0,width,height,0xF0101722);g.drawCenteredString(font,"Advanced sound preferences",width/2,12,0xFFF1F5FB);g.drawString(font,font.plainSubstrByWidth(status,width-28),14,31,0xFFBCCFE3,false);super.render(g,mx,my,delta);}
+    @Override public void render(GuiGraphics g,int mx,int my,float delta){UiPaint.backdrop(g, width, height);UiPaint.center(g, font,"Advanced sound preferences",width/2,12,0xFFF1F5FB);UiPaint.text(g, font,UiPaint.fit(font, status,width-28),14,31,0xFFBCCFE3);super.render(g,mx,my,delta);}
     @Override public void onClose(){minecraft.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
 }

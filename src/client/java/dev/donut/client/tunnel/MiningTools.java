@@ -36,6 +36,13 @@ final class MiningTools {
         return choose(player, state, reserve).slot();
     }
 
+    static int efficiencyLevel(LocalPlayer player, ItemStack stack) {
+        if (!stack.isEnchanted()) return 0;
+        var efficiency = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+                .getOrThrow(Enchantments.EFFICIENCY);
+        return EnchantmentHelper.getItemEnchantmentLevel(efficiency, stack);
+    }
+
     static Choice choose(LocalPlayer player, BlockState state, int reserve) {
         var inv = player.getInventory();
         int best = -1;
@@ -45,12 +52,8 @@ final class MiningTools {
             if (stack.isEmpty() || (stack.isDamageableItem() && remaining(stack) <= reserve)) continue;
             float speed = stack.getDestroySpeed(state);
             if (speed <= 1 || state.requiresCorrectToolForDrops() && !stack.isCorrectToolForDrops(state)) continue;
-            if (stack.isEnchanted()) {
-                var efficiency = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
-                        .getOrThrow(Enchantments.EFFICIENCY);
-                int level = EnchantmentHelper.getItemEnchantmentLevel(efficiency, stack);
-                if (level > 0) speed += level * level + 1;
-            }
+            int level = efficiencyLevel(player, stack);
+            if (level > 0) speed += level * level + 1;
             // Scan the hotbar first. On an exact tie keep the currently equipped tool.
             if (speed > fastest || (speed == fastest && i == inv.getSelectedSlot())) {
                 best = i;
@@ -110,7 +113,10 @@ final class MiningTools {
             var current = inv.getItem(s.hotbar);
             // Allow normal wear. Leave changed slots alone if a pickup or server update intervened.
             if (s.tool.isDamageableItem()) s.tool.setDamageValue(current.getDamageValue());
-            if (ItemStack.matches(s.tool, current) && ItemStack.matches(s.displaced, inv.getItem(s.source)))
+            boolean consumed = s.tool.getItem() instanceof net.minecraft.world.item.BlockItem
+                    && (current.isEmpty() || current.getCount() < s.tool.getCount()
+                    && ItemStack.isSameItemSameComponents(s.tool, current));
+            if ((consumed || ItemStack.matches(s.tool, current)) && ItemStack.matches(s.displaced, inv.getItem(s.source)))
                 swap(mc, player, s);
         }
     }

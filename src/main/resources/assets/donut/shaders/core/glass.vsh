@@ -21,7 +21,7 @@ void main() {
     sceneUV = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
     vertexColor = Color * ColorModulator;
     localPosition = UV0;
-    panelSize = vec2(UV1) / 16.0;
-    cornerRadius = float(UV2.x) / 64.0;
+    panelSize = vec2(UV1) / 8.0;
+    cornerRadius = float(UV2.x >> 4) / 16.0;
     frost = float(UV2.y) / 1024.0;
 }

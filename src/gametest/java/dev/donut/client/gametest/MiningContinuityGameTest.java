@@ -16,7 +16,7 @@ public final class MiningContinuityGameTest implements FabricClientGameTest {
     private final BasehunterController bot = BasehunterController.get();
 
     @Override public void runTest(ClientGameTestContext ctx) {
-        try (var world = ctx.worldBuilder().create()) {
+        try (var fixed = new FixedTunnelSettings(ctx); var world = ctx.worldBuilder().create()) {
             var server = world.getServer();
             server.runCommand("difficulty peaceful");
             server.runCommand("gamemode survival @a");
@@ -47,7 +47,7 @@ public final class MiningContinuityGameTest implements FabricClientGameTest {
             ctx.waitFor(mc -> bot.holdingAttack());
             for (int t = 0; t < 400 && ctx.computeOnClient(mc -> bot.progress() < 6); t++) {
                 ctx.runOnClient(mc -> {
-                    view.sample(mc.player, -90);
+                    view.sampleTwoHigh(mc.player, -90);
                     if (bot.holdingAttack() && mc.gameMode.isDestroying() && mc.player.getDeltaMovement().x > .01)
                         movingCuts.add(bot.progress());
                 });
@@ -81,7 +81,7 @@ public final class MiningContinuityGameTest implements FabricClientGameTest {
             ctx.runOnClient(mc -> check(bot.running() && bot.breaks() == 0 && !mc.options.keyAttack.isDown(),
                     "Unsafe wall wait"));
             server.runCommand("setblock 1 -51 0 minecraft:deepslate");
-            ctx.waitFor(mc -> bot.holdingAttack());
+            ctx.waitFor(mc -> bot.holdingAttack() && mc.gameMode.isDestroying());
             // Receiving a better pick or small server corrections mid-cut must
             // not cause another START, a lost tick or a reset of crack progress.
             server.runCommand("item replace entity @a hotbar.3 with minecraft:diamond_pickaxe");
@@ -130,10 +130,11 @@ public final class MiningContinuityGameTest implements FabricClientGameTest {
                 mc.player.setYRot(-90);
                 bot.start(mc);
             });
-            ctx.waitFor(mc -> bot.status() == Status.WAITING && bot.reason().contains("hostile"));
-            ctx.runOnClient(mc -> check(bot.running() && !mc.options.keyAttack.isDown(), "Hostile wait"));
+            ctx.waitFor(mc -> !bot.controlling() || bot.holdingAttack() && mc.gameMode.isDestroying());
+            ctx.runOnClient(mc -> check(bot.controlling() && bot.reason().contains("away from hostile")
+                    && mc.player.getX() >= .45, "Did not mine away from the hostile"));
             server.runCommand("difficulty peaceful");
-            ctx.waitFor(mc -> bot.holdingAttack());
+            ctx.waitFor(mc -> bot.holdingAttack() && !bot.reason().contains("hostile"));
             server.runCommand("damage @p 2 minecraft:generic");
             ctx.waitFor(mc -> bot.status() == Status.WAITING && bot.reason().contains("health"));
             ctx.runOnClient(mc -> check(mc.player.input == original && !mc.options.keyAttack.isDown(),
@@ -141,12 +142,24 @@ public final class MiningContinuityGameTest implements FabricClientGameTest {
             ctx.waitFor(mc -> bot.holdingAttack());
             // Exercise the same detach/reattach path used on respawn without
             // closing the test server. A distant spawn must never be mined.
-            ctx.runOnClient(mc -> bot.disconnected());
+            int beforeDisconnect = ctx.computeOnClient(mc -> {
+                int cuts = bot.breaks(); // Escape may already have cleared a block.
+                bot.disconnected();
+                return cuts;
+            });
             server.runCommand("fill 9 -51 0 9 -50 0 minecraft:air");
             server.runCommand("tp @a 9.5 -51 0.5 -90 0");
             ctx.waitTicks(36);
             ctx.runOnClient(mc -> check(bot.status() == Status.WAITING && !mc.options.keyAttack.isDown()
-                    && bot.breaks() == 0, "Unexpected mining at spawn"));
+                    && !mc.gameMode.isDestroying() && bot.breaks() == beforeDisconnect, "Unexpected mining at spawn"));
+            server.runOnServer(mc -> {
+                for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                    var at = new BlockPos(9,-51,0).relative(d);
+                    if (!mc.overworld().getBlockState(at).is(Blocks.DEEPSLATE)
+                            || !mc.overworld().getBlockState(at.above()).is(Blocks.DEEPSLATE))
+                        throw new AssertionError("Changed the spawn wall " + at);
+                }
+            });
             server.runCommand("tp @a 0.5 -51 0.5 -90 0");
             ctx.waitFor(mc -> bot.holdingAttack());
             ctx.runOnClient(mc -> {
@@ -182,7 +195,7 @@ public final class MiningContinuityGameTest implements FabricClientGameTest {
         try {
             var view = new TunnelViewProbe();
             for (int t=0; t<180 && !ctx.computeOnClient(mc -> bot.reason().contains("rerouting")); t++) {
-                ctx.runOnClient(mc -> view.sample(mc.player, -90));
+                ctx.runOnClient(mc -> view.sampleTwoHigh(mc.player, -90));
                 ctx.waitTick();
             }
             ctx.runOnClient(mc -> {

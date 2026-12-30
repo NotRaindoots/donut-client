@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -17,21 +18,25 @@ import net.minecraft.world.phys.HitResult;
 /** Temporary input owner. Let vanilla integrate movement, gravity and collisions. */
 final class StepDriver extends ClientInput {
     final MiningTools tools = new MiningTools();
+    final HuntPace timing;
     private final LocalPlayer player;
     private final ClientInput original;
     private float forward, left;
-    private BlockPos pacedCell;
+    private BlockPos pacedCell, requiredClearance;
     private int expectedClear;
     private double confirmationTicks = 2;
-    private boolean surfacing;
+    private boolean surfacing, sprint, sneak, jumping;
     private int slot;
     private final int originalSlot;
     private float yaw, pitch;
+    private BlockPos adjustedCut;
+    private int lastTurnTick = -1;
     private Vec3 viewOffset = Vec3.ZERO;
     private long adjustedAt;
 
-    StepDriver(LocalPlayer player) {
+    StepDriver(LocalPlayer player, HuntPace timing) {
         this.player = player;
+        this.timing = timing;
         original = player.input;
         slot = originalSlot = player.getInventory().getSelectedSlot();
         yaw = player.getYRot();
@@ -41,17 +46,32 @@ final class StepDriver extends ClientInput {
     }
 
     @Override public void tick() {
-        keyPresses = new Input(forward > 0, forward < 0, left > 0, left < 0, surfacing, false, false);
+        keyPresses = new Input(forward > 0, forward < 0, left > 0, left < 0, surfacing || jumping, sneak, sprint && forward > 0);
         float scale = 1 / Math.max(1, Mth.sqrt(forward * forward + left * left));
         moveVector = forward == 0 && left == 0 ? Vec2.ZERO : new Vec2(left * scale, forward * scale);
     }
     @Override public void makeJump() { /* No auto-jump while steering. */ }
 
-    void hold() { forward = left = 0; surfacing = false; tick(); }
+    BlockPos requiredClearance() { return requiredClearance; }
+    void hold() { hold(false); }
+    void hold(boolean sneak) {
+        forward = left = 0;
+        requiredClearance = null;
+        surfacing = sprint = jumping = false;
+        this.sneak = sneak;
+        tick();
+    }
+    void jumpInPlace() {
+        hold();
+        jumping = true;
+        tick();
+    }
     void surface(BlockPos exit) {
         if (exit != null) aim(Vec3.atBottomCenterOf(exit).subtract(player.position()), false);
         forward = exit != null ? 1 : 0;
         left = 0;
+        requiredClearance = null;
+        sprint = sneak = false;
         surfacing = true;
         tick();
     }
@@ -95,16 +115,21 @@ final class StepDriver extends ClientInput {
         if (player.getInventory().getSelectedSlot() != slot) select(slot);
         player.setYRot(yaw);
         player.setXRot(pitch);
-        player.setSprinting(false);
+        if (!sprint && player.isSprinting()) player.setSprinting(false);
     }
     void release(Minecraft mc) {
         hold();
+        player.setSprinting(false);
         if (player.input == this) player.input = original;
         tools.restore(mc, player);
         if (player.getInventory().getSelectedSlot() == slot) player.getInventory().setSelectedSlot(originalSlot);
     }
     private void look(double dx, double dz, float angle) {
-        yaw = player.getYRot() + Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-dx, dz)) - player.getYRot());
+        rotate(yaw + Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-dx, dz)) - yaw), angle);
+    }
+
+    private void rotate(float direction, float angle) {
+        yaw = direction;
         pitch = angle;
         player.setYRot(yaw);
         player.setXRot(pitch);
@@ -117,13 +142,56 @@ final class StepDriver extends ClientInput {
     /** Cross the top of the lower block about 1.39 blocks ahead. This
      * exposes the next upper face before reaching the cell boundary and
      * keeps the same view for the lower block as we move forward. */
-    private void faceTunnel(int dx, int dz) {
-        look(dx, dz, player.hasPose(Pose.SWIMMING) ? 0 : 24);
+    private boolean faceTunnel(int dx, int dz, boolean continuing) {
+        // Forward input follows yaw. Keep it on the tunnel axis between turns.
+        float turn = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-dx, dz)) - yaw);
+        float angle = player.hasPose(Pose.SWIMMING) ? 0 : 24 + timing.pitch();
+        float distance = Math.max(Math.abs(turn), Math.abs(angle - pitch));
+        // Lookahead and walking can both request a turn on the same tick.
+        // Hold movement until aligned, and never delay an active mining ray.
+        if (!continuing && (lastTurnTick == player.tickCount || distance > timing.turnLimit())) {
+            if (lastTurnTick != player.tickCount) {
+                float fraction = timing.turnLimit() / distance;
+                rotate(yaw + turn * fraction, pitch + (angle - pitch) * fraction);
+                lastTurnTick = player.tickCount;
+            }
+            hold();
+            return false;
+        }
+        rotate(yaw + turn, angle);
+        return true;
     }
 
     boolean canReachAhead(BlockPos target, Direction heading) {
-        faceTunnel(heading.getStepX(), heading.getStepZ());
-        return pick(target) != null;
+        // Let the next upper face come into view as we cross. Chasing a
+        // speculative upper block would rock the camera on every column.
+        if (target.getY() > player.getBlockY())
+            return faceTunnel(heading.getStepX(), heading.getStepZ(), false) && pick(target) != null;
+        return tunnelHit(target, heading.getStepX(), heading.getStepZ(), false) != null;
+    }
+
+    /** A moving eye can put the 24 degree ray on the wrong side of the
+     * horizontal seam. Tilt to the intended face and keep that view while it hits. */
+    private BlockHitResult tunnelHit(BlockPos target, int dx, int dz, boolean continuing) {
+        if (target.equals(adjustedCut)) {
+            var held = pick(target);
+            if (held != null) return held;
+        }
+        adjustedCut = null;
+        if (!faceTunnel(dx, dz, continuing)) return null;
+        var hit = pick(target);
+        if (hit != null || player.hasPose(Pose.SWIMMING)) return hit;
+        boolean upper = target.getY() > player.getBlockY();
+        double drop = player.getEyeY() - (upper ? target.getY() : target.getY() + 1);
+        double distance = Math.abs(dx != 0 ? target.getX() + .5 - player.getX()
+                : target.getZ() + .5 - player.getZ());
+        // Cross the seam just inside the near edge for the upper face, or
+        // before the back edge of the lower block even at wall contact.
+        double seam = upper ? distance - .46 : player.getBbWidth() / 2 + .96;
+        rotate(yaw, (float)Math.toDegrees(Math.atan2(drop, seam)));
+        hit = pick(target);
+        if (hit != null) adjustedCut = target;
+        return hit;
     }
 
     BlockHitResult aimCut(BlockPos target, boolean continuing) {
@@ -132,14 +200,8 @@ final class StepDriver extends ClientInput {
         int dy = target.getY() - feet.getY();
         int distance = Math.abs(dx) + Math.abs(dz);
         if ((dx == 0 || dz == 0) && distance >= 1 && distance <= 2 && (dy == 0 || dy == 1)) {
-            faceTunnel(dx, dz);
-            BlockHitResult hit = pick(target);
-            if (hit == null && distance == 1 && dy == 0 && !player.hasPose(Pose.SWIMMING)) {
-                // A correction against the wall can put the top edge just
-                // outside the usual ray. Keep yaw and tilt only two degrees.
-                look(dx, dz, 26);
-                hit = pick(target);
-            }
+            BlockHitResult hit = tunnelHit(target, dx, dz, continuing);
+            if (!continuing && lastTurnTick == player.tickCount) return null;
             if (hit != null) return continuing || viewSent() ? hit : null;
         }
         // An irregular shape or a longer reach can require an exact aim point.
@@ -194,15 +256,38 @@ final class StepDriver extends ClientInput {
     /** Use the movement keys to center in the passage. Looking at the center
      * every tick causes a turn just before arrival, even on a straight path. */
     boolean walkTunnel(TunnelPlanner.Step step, BlockPos destination) {
+        return walkTunnel(step, destination, false);
+    }
+
+    /** Jump into an already cleared opening. Keep steering during the jump,
+     * then use normal ground braking before accepting the new position. */
+    boolean stepUp(TunnelPlanner.Step landing) {
+        if (player.onGround() && player.blockPosition().equals(landing.to()))
+            return walkTunnel(landing, landing.to());
+        int dx = landing.to().getX() - landing.from().getX();
+        int dz = landing.to().getZ() - landing.from().getZ();
+        if (!faceTunnel(dx, dz, false)) return false;
+        var delta = Vec3.atBottomCenterOf(landing.to()).subtract(player.position());
+        var v = player.getDeltaMovement();
+        jumping = player.onGround();
+        forward = steer(delta.x * dx + delta.z * dz, v.x * dx + v.z * dz);
+        left = trim(delta.x * dz - delta.z * dx, v.x * dz - v.z * dx);
+        tick();
+        return false;
+    }
+
+    boolean walkTunnel(TunnelPlanner.Step step, BlockPos destination, boolean straight) {
         int dx = step.to().getX() - step.from().getX();
         int dz = step.to().getZ() - step.from().getZ();
-        faceTunnel(dx, dz);
+        timing.enter(destination);
+        if (!faceTunnel(dx, dz, false)) return false;
         Vec3 delta = Vec3.atBottomCenterOf(destination).subtract(player.position());
         Vec3 velocity = player.getDeltaMovement();
         if (!player.onGround()) return false;
         if (player.blockPosition().equals(destination) && delta.horizontalDistance() <= .22
                 && velocity.horizontalDistance() < .035) return true;
-        forward = steer(delta.x * dx + delta.z * dz, velocity.x * dx + velocity.z * dz);
+        sprint = straight && !player.isMovingSlowly();
+        forward = straight ? 1 : timing.speed() * steer(delta.x * dx + delta.z * dz, velocity.x * dx + velocity.z * dz);
         left = trim(delta.x * dz - delta.z * dx, velocity.x * dz - velocity.z * dx);
         tick();
         return false;
@@ -213,17 +298,22 @@ final class StepDriver extends ClientInput {
         return Math.abs(remaining) > .13 + Math.max(0, direction * velocity) * 1.4 ? direction : 0;
     }
 
-    /** Pace movement toward the last confirmed clear cell, even while
-     * approaching it. The estimate never authorizes movement into the cut. */
-    boolean advanceInCell(BlockPos cell, Direction heading, int extraDelay) {
+    enum Approach { UNAVAILABLE, CLOSING, READY }
+
+    /** Pace movement toward the last confirmed clear cell. CLOSING means
+     * keep moving but wait to start the next crawl cut. */
+    Approach advanceInCell(BlockPos cell, Direction heading, int extraDelay, boolean startingCut) {
         BlockPos here = player.blockPosition();
-        if (!player.onGround() || !(here.equals(cell) || here.relative(heading).equals(cell))) return false;
+        if (lastTurnTick == player.tickCount || !player.onGround()
+                || !(here.equals(cell) || here.relative(heading).equals(cell))) return Approach.UNAVAILABLE;
         int dx = heading.getStepX(), dz = heading.getStepZ();
         Vec3 delta = Vec3.atBottomCenterOf(cell).subtract(player.position());
         double remaining = delta.x * dx + delta.z * dz;
         double sideways = delta.x * dz - delta.z * dx;
-        if (Math.abs(sideways) > .26 || remaining < -.23) return false;
+        if (Math.abs(sideways) > .26 || remaining < -.23) return Approach.UNAVAILABLE;
         boolean crawl = player.hasPose(Pose.SWIMMING);
+        timing.enter(cell);
+        if (crawl && startingCut && !faceTunnel(dx, dz, false)) return Approach.CLOSING;
         BlockPos next = cell.relative(heading);
         if (!cell.equals(pacedCell)) {
             pacedCell = cell;
@@ -233,39 +323,54 @@ final class StepDriver extends ClientInput {
         Vec3 v = player.getDeltaMovement();
         double speed = v.x * dx + v.z * dz;
         double gap = remaining + .5 - player.getBbWidth() / 2 - .01;
-        double walk = crawl ? .065 : .216;
-        forward = pace(gap, speed, expectedClear - player.tickCount, walk);
+        // Request sprint through vanilla input. Crawl speed follows the player's
+        // actual sneaking attribute, including Swift Sneak.
+        sprint = !crawl && !player.isMovingSlowly();
+        double fullSpeed = sprint ? .281 : .216 * player.getAttributeValue(Attributes.SNEAKING_SPEED);
+        int ticks = expectedClear - player.tickCount;
+        // The first column is already clear. While crossing into it, pace for
+        // the last cut, then include its acknowledgement as we approach the wall.
+        // Instant cuts only have the two acknowledgement windows.
+        int confirmation = (int)Math.round(confirmationTicks);
+        if (!crawl && !here.equals(cell) && ticks > 2 * confirmation) ticks -= confirmation;
+        if (crawl && confirmation > 1) ticks--;
+        forward = pace(gap, speed, ticks, fullSpeed);
+        // A confirmation can arrive between now and the next movement tick.
+        // Queue the same stride for that tick only. The pre-movement guard
+        // cancels it unless this particular face has actually been cleared.
+        if (crawl && ticks == 0 && fullSpeed > 0 && player.level().getBlockState(next).isAir()) {
+            requiredClearance = next;
+            forward = (float)Math.clamp(speed / (.546 * fullSpeed), 0, 1);
+        }
         left = trim(sideways, v.x * dz - v.z * dx);
         tick();
-        return true;
+        // Fast picks used to remove the next face while we were still a
+        // whole column behind it. Walk off the spare distance at full input.
+        // Never interrupt a cut in progress or delay its confirmation.
+        if (crawl && startingCut && closeGapFirst(gap, speed, ticks, fullSpeed)) {
+            expectedClear++;
+            return Approach.CLOSING;
+        }
+        return Approach.READY;
     }
 
-    /** Check after the cut so an instant break can keep full speed. When
-     * a block takes longer than estimated, allow for the remaining coast
-     * before the ray would pass the far edge of the lower block. */
-    void keepLowerInView(TunnelPlanner.Step step, Direction heading) {
-        if (step.crawl() || forward <= 0 || player.level().getBlockState(step.to()).isAir()) return;
-        Vec3 remaining = Vec3.atBottomCenterOf(step.from()).subtract(player.position());
-        Vec3 coast = player.getDeltaMovement().scale(1 / (1 - .546));
-        double room = remaining.subtract(coast).dot(Vec3.atLowerCornerOf(heading.getUnitVec3i())) + .10;
-        forward = Math.min(forward, (float)Math.max(0, room / .216));
-        tick();
+    private static double coasting(double velocity) { return velocity / (1 - .546); }
+
+    static boolean closeGapFirst(double gap, double velocity, int ticks, double fullSpeed) {
+        // Take another full step only if the whole cut still fits afterward.
+        // Rounding up here avoids tapping the brakes on every instant cut.
+        return fullSpeed > 0 && gap - coasting(velocity) > (Math.max(1, ticks) + 1) * fullSpeed;
     }
 
-    /** Solve for steady input over the remaining ticks on a normal stone
-     * floor. Recompute from measured speed every tick as traction changes.
-     * Leave space to accelerate on the final tick of a slower break. */
-    static float pace(double gap, double velocity, int ticks, double walk) {
-        if (gap <= 0) return 0;
-        int n = Math.max(1, ticks);
-        double drag = .546;
-        double coast = (1 - Math.pow(drag, n)) / (1 - drag);
-        double distance = gap - velocity * coast;
-        // Save most of one tick's acceleration for the transition into the
-        // open column, without releasing forward when the gap is small.
-        if (n > 1 && distance > 0) distance -= Math.min(.37 * walk, .9 * distance);
-        return (float)Math.clamp(distance / ((n - drag * coast) * walk), 0, 1);
+    /** Use full input where possible. Spread the available approach over
+     * slow cuts, reserving room for coasting if confirmation arrives late. */
+    static float pace(double gap, double velocity, int ticks, double fullSpeed) {
+        if (gap <= 0 || fullSpeed <= 0) return 0;
+        double available = gap - coasting(velocity);
+        return (float)Math.clamp(available / (Math.max(1, ticks) * fullSpeed), 0, 1);
     }
+
+    void waitingForToolOrAim() { expectedClear++; }
 
     // Measure successful confirmations only. A single delayed response
     // shouldn't make the next several columns feel unnecessarily slow.
@@ -278,22 +383,25 @@ final class StepDriver extends ClientInput {
         var state = level.getBlockState(pos);
         if (state.isAir()) return 0;
         float progress = state.getDestroyProgress(player, level, pos);
-        // Budget for normal break cooldown and confirmation. A tool swap
-        // may change the estimate, but never delays the next actual action.
-        int mining = progress >= 1 ? 0 : 5 + (int)Math.ceil(1 / Math.max(.01f, progress));
-        return extraDelay + mining + (int)Math.round(confirmationTicks);
+        int confirmation = (int)Math.round(confirmationTicks);
+        if (progress >= 1) return extraDelay + confirmation;
+        // The first five held ticks after a slow break are vanilla cooldown.
+        // The next cut needs both a free tick and confirmation of the old cut.
+        return extraDelay + Math.max(6, confirmation) + (int)Math.ceil(1 / Math.max(.01f, progress));
     }
 
-    private static float trim(double error, double speed) {
-        double coast = error - 2.2 * speed;
-        return Math.abs(coast) < .055 ? 0 : (float)Math.clamp(coast * 2, -.45, .45);
+    /** Release input when momentum will carry us to center. Only correct a real offset. */
+    static float trim(double error, double speed) {
+        double direction = Math.signum(error);
+        double remaining = Math.abs(error) - 2.2 * Math.max(0, speed * direction);
+        return remaining < .055 ? 0 : (float)(direction * Math.min(.45, remaining * 2));
     }
 
     /** Back toward a dropped trapdoor without looking back and forth. The
      * player's trailing edge must stay under the roof to keep the crawl pose. */
     void backUpForPickup(BlockPos inside, Direction heading) {
         int dx = heading.getStepX(), dz = heading.getStepZ();
-        faceTunnel(dx, dz);
+        look(dx, dz, 0);
         if (!player.onGround()) return;
         Vec3 offset = Vec3.atBottomCenterOf(inside).subtract(player.position());
         Vec3 v = player.getDeltaMovement();
@@ -305,12 +413,6 @@ final class StepDriver extends ClientInput {
         forward = back + speed * 2.2 < limit ? -1 : 0;
         left = 0;
         tick();
-    }
-
-    boolean centerOver(BlockPos feet) {
-        pitch = 90;
-        player.setXRot(pitch);
-        return centerInCell(feet, .18);
     }
 
     /** Line up using movement alone, keeping the current view. */

@@ -19,31 +19,74 @@ import static org.junit.jupiter.api.Assertions.*;
 class BasehunterTest {
     private static final BlockPos ORIGIN = new BlockPos(-16, -51, -1);
 
-    @Test void forwardPacingLeavesRoomForTheWallAndCarriesMomentumThroughTheOpening() {
-        // One arrival tick, two confirmations, and either instant cuts
-        // or two six-tick breaks with the normal five-tick cooldown.
-        for (int duration : new int[]{3, 5, 11, 21, 27, 33, 43}) {
-            double x = .068, velocity = .106;
-            for (int ticks = duration; ticks > 0; ticks--) {
-                float input = StepDriver.pace(.69 - x, velocity, ticks, .216);
-                assertTrue(input > 0 && input <= 1);
-                double travel = velocity + .098 * input;
-                x += travel;
-                velocity = travel * .546;
-                assertTrue(x < .7, "Ran into the wall while cutting");
+    @Test void crawlStartsTheCutNearTheFaceAndReservesSpaceForCoasting() {
+        for (double speed : new double[]{.0648, .0972, .162}) {
+            double velocity = speed * .546;
+            // An instant pick should not clear the next column from a block away.
+            assertTrue(StepDriver.closeGapFirst(1.0, velocity, 2, speed));
+            assertFalse(StepDriver.closeGapFirst(.12, velocity, 2, speed));
+            // A slow tool needs the time while advancing. Swift Sneak reaches
+            // the same face soon enough to start a shorter cut earlier.
+            assertFalse(StepDriver.closeGapFirst(1.0, velocity, 20, speed));
+            assertEquals(speed < .1, StepDriver.closeGapFirst(1.0, velocity, 7, speed));
+            assertFalse(StepDriver.closeGapFirst(.05, velocity, 0, speed));
+        }
+        assertFalse(StepDriver.closeGapFirst(1, 0, 8, 0));
+    }
+
+    @Test void steadyApproachKeepsCoastingInsideConfirmedSpaceEvenOnALateBreak() {
+        // Normal stone drag with vanilla crawl, walk and sprint input.
+        for (double acceleration : new double[]{.0294, .098, .1274}) {
+            double fullSpeed = acceleration / (1 - .546);
+            for (int duration : new int[]{3, 5, 11, 21, 27, 33, 43}) {
+                double x = .068, velocity = fullSpeed * .49;
+                float initial = StepDriver.pace(.69 - x, velocity, duration, fullSpeed);
+                for (int ticks = duration; ticks > 0; ticks--) {
+                    float input = StepDriver.pace(.69 - x, velocity, ticks, fullSpeed);
+                    assertTrue(input > 0 && input <= 1);
+                    assertEquals(initial, input, .0001, "Pulsed the forward key during a cut");
+                    double travel = velocity + acceleration * input;
+                    x += travel;
+                    velocity = travel * .546;
+                    assertTrue(x + velocity / (1 - .546) < .7, "Could coast into an unconfirmed cut");
+                }
+                assertEquals(1, StepDriver.pace(1.69 - x, velocity, 1, fullSpeed));
             }
-            for (int tick = 0; tick < 2; tick++) {
-                x += velocity + .098;
-                velocity = (velocity + .098) * .546;
-            }
-            assertTrue(x >= 1 && x < 1.1, "Lost momentum leaving the cut");
         }
         assertEquals(0, StepDriver.pace(0, .05, 3, .216));
         assertEquals(0, StepDriver.pace(.01, .1, 2, .216));
         assertEquals(1, StepDriver.pace(.5, 0, -1, .216));
     }
 
-    @Test void waitForFinishOrMatchingUpdateEvenIfLocallyAir() {
+    @Test void centeringFromEitherSideReleasesInputWithoutSteeringBackAndForth() {
+        for (int side : new int[]{-1, 1}) {
+            assertEquals(0, StepDriver.trim(0, side * .08));
+            assertEquals(0, StepDriver.trim(side * .08, side * .07));
+            for (double offset : new double[]{.06, .11, .18, .32, .48}) {
+                double error = side * offset, velocity = 0;
+                for (int tick = 0; tick < 24; tick++) {
+                    float input = StepDriver.trim(error, velocity);
+                    assertTrue(input * side >= 0 && Math.abs(input) <= .45f);
+                    double travel = velocity + .098 * input;
+                    error -= travel;
+                    velocity = travel * .546;
+                }
+                assertTrue(Math.abs(error) < .055, "Failed to center from " + side * offset);
+                assertEquals(0, StepDriver.trim(error, velocity));
+            }
+        }
+    }
+
+    @Test void onlyDelayShaftCutsThatBecomeInstantAtGroundContact() {
+        assertFalse(MiningExecutor.instantOnlyOnGround(0f));
+        assertFalse(MiningExecutor.instantOnlyOnGround(Math.nextDown(.2f)));
+        assertTrue(MiningExecutor.instantOnlyOnGround(.2f));
+        assertTrue(MiningExecutor.instantOnlyOnGround(Math.nextDown(1f)));
+        assertFalse(MiningExecutor.instantOnlyOnGround(1f));
+        assertFalse(MiningExecutor.instantOnlyOnGround(1.5f));
+    }
+
+    @Test void waitForFinishEvenIfTheServerUpdatePrecedesReconciliation() {
         var action = new MiningExecutor.PendingBreak(14);
         action.acknowledged(13);
         assertEquals(MiningExecutor.Result.WAITING, action.verify(true));
@@ -52,8 +95,27 @@ class BasehunterTest {
         assertEquals(2, action.elapsedTicks());
         var instant = new MiningExecutor.PendingBreak(15);
         instant.updated(true);
+        assertEquals(MiningExecutor.Result.WAITING, instant.verify(true));
+        instant.acknowledged(15);
         assertEquals(MiningExecutor.Result.DONE, instant.verify(true));
-        assertEquals(1, instant.elapsedTicks());
+        assertEquals(2, instant.elapsedTicks());
+    }
+
+    @Test void reconcileMultipleChangesToTheSamePredictedBlockInOrder() {
+        var action = new MiningExecutor.PendingBreak(48);
+        action.updated(false);
+        assertEquals(MiningExecutor.Result.WAITING, action.verify(true));
+        action.updated(true);
+        action.acknowledged(47);
+        assertEquals(MiningExecutor.Result.WAITING, action.verify(true));
+        action.acknowledged(48);
+        assertEquals(MiningExecutor.Result.DONE, action.verify(true));
+        var restored = new MiningExecutor.PendingBreak(49);
+        restored.updated(true);
+        restored.updated(false);
+        assertEquals(MiningExecutor.Result.WAITING, restored.verify(true));
+        restored.acknowledged(49);
+        assertEquals(MiningExecutor.Result.REFUSED, restored.verify(false));
     }
 
     @Test void rejectedAndUnconfirmedCutsDoNotAuthorizeMovement() {
@@ -127,7 +189,7 @@ class BasehunterTest {
         var parallel = path(plan, false, s -> s.to().getX() != ORIGIN.getX());
         assertEquals(TunnelPathfinder.AHEAD, plan.progress(parallel.getLast().to()));
         assertTrue(path(plan, false, s -> false).isEmpty());
-        assertThrows(IllegalArgumentException.class, () -> new TunnelPlanner(ORIGIN, Direction.NORTH, -50));
+        assertThrows(IllegalArgumentException.class, () -> new TunnelPlanner(ORIGIN, Direction.UP, -50));
     }
 
     @Test void previewTransitionsFromOneVerticalCutToHorizontalHeadAndFeet() {
@@ -232,6 +294,54 @@ class BasehunterTest {
         assertNull(detect(machine, ORIGIN,16,Threshold.STRONG,List.of()));
     }
 
+    @Test void onlyRedstoneDependentHitsWaitEvenIfTheyLookLikePlayerBuilds() {
+        var parts = List.of(at(0,REDSTONE), at(1,REDSTONE), at(2,STORAGE));
+        var build = detect(parts, ORIGIN,16,Threshold.LIKELY,List.of());
+        assertEquals("Player build", build.label());
+        assertTrue(build.needsRedstone());
+        var clues = new ArrayList<>(parts);
+        clues.add(at(3,HOPPER));
+        var certain = detect(clues, ORIGIN,16,Threshold.LIKELY,List.of());
+        assertFalse(certain.needsRedstone());
+        clues.removeLast();
+        clues.add(at(-1,MACHINE));
+        clues.add(at(12,STORAGE));
+        clues.add(at(13,HOPPER));
+        var far = detect(clues, ORIGIN,16,Threshold.LIKELY,List.of());
+        assertEquals(ORIGIN.east(12), far.pos());
+        var check = new RedstoneCheck(new Random(3));
+        assertNull(check.observe(build, 16));
+        assertSame(far, check.observe(far, 16));
+        assertEquals(0, check.remaining());
+    }
+
+    @Test void redstoneConfirmationTracksTheCircuitAndResetsOnMissingOrReplacedEvidence() {
+        var group = List.of(at(1,MACHINE), at(2,REDSTONE), at(3,REDSTONE));
+        var first = detect(group, ORIGIN, 16, Threshold.LIKELY, List.of());
+        var other = detect(List.of(at(-1,MACHINE), at(-2,REDSTONE), at(-3,REDSTONE)),
+                ORIGIN, 16, Threshold.LIKELY, List.of());
+        var shifted = detect(group, ORIGIN.east(4), 16, Threshold.LIKELY, List.of());
+        assertNotEquals(first.pos(), shifted.pos());
+        var check = new RedstoneCheck(new Random(7));
+        assertSame(first, check.observe(first, 0));
+        assertNull(check.observe(first, 16));
+        assertNull(check.observe(null, 16));
+        assertEquals(0, check.remaining());
+        assertNull(check.observe(other, 16));
+        while (check.remaining() > 1) assertNull(check.observe(other, 16));
+        assertNull(check.observe(first, 16));
+        int remaining = check.remaining();
+        assertTrue(remaining >= 8 && remaining <= 16);
+        for (int i = 1; i < remaining; i++) assertNull(check.observe(shifted, 16));
+        assertSame(shifted, check.observe(shifted, 16));
+        assertEquals(0, check.remaining());
+        assertNull(check.observe(first, 1));
+        assertSame(first, check.observe(first, 1));
+        assertNull(check.observe(other, 16));
+        check.clear();
+        assertEquals(0, check.remaining());
+    }
+
     @Test void ordinarySpawnersNeedEvidenceOfAPlayerFarm() {
         var spawner = at(0,SPAWNER);
         for (var threshold : Threshold.values()) {
@@ -270,6 +380,7 @@ class BasehunterTest {
         Files.writeString(file, "{\"tunnelSearch\":{\"target\":\"STRUCTURES\",\"actionDelay\":2,\"targetY\":-123}}");
         var settings = store.load().basehunter;
         assertEquals(0, settings.actionDelay);
+        assertTrue(settings.preferExits(), "An existing adaptive profile should gain fast exits");
         assertEquals(-63, settings.targetY);
         Files.writeString(file, "{\"tunnelSearch\":{\"target\":\"BOTH\",\"actionDelay\":5,\"targetY\":999}}");
         settings = store.load().basehunter;
@@ -296,6 +407,7 @@ class BasehunterTest {
         assertEquals(100,settings.hudX);
         ClientConfig base = new ClientConfig();
         base.basehunter.favorite = true;
+        base.basehunter.chunkExits = false;
         base.basehunter.targetY = 10;
         base.basehunter.actionDelay = 2;
         base.basehunter.threshold = Threshold.STRONG;
@@ -303,6 +415,8 @@ class BasehunterTest {
         ClientConfig loaded = new ClientConfig();
         loaded.applyProfile(store.load());
         assertTrue(loaded.basehunter.favorite);
+        assertTrue(loaded.basehunter.adaptiveRouting);
+        assertFalse(loaded.basehunter.preferExits());
         assertEquals(10, loaded.basehunter.targetY);
         assertEquals(2, loaded.basehunter.actionDelay);
         assertEquals(Threshold.STRONG,loaded.basehunter.threshold);

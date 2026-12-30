@@ -17,6 +17,7 @@ abstract class AutoBuilderPacketTraceMixin {
         // Teleport confirmation and its immediate PosRot use Connection.send directly in vanilla.
         // Excluding those legitimate correction responses keeps this guard about normal tick movement.
         AutoBuilderPacketTrace.sent((ClientCommonPacketListenerImpl)(Object)this,packet);
+        dev.donut.client.gametest.TunnelResponseGameTest.observe(packet);
     }
 
     @Inject(method="onDisconnect",at=@At("HEAD"))

@@ -10,6 +10,7 @@ import net.minecraft.resources.Identifier;
 final class UiPaint {
     private static final FontDescription UI_FONT = new FontDescription.Resource(
             Identifier.fromNamespaceAndPath("donut", "ui"));
+    private static final float SIZE = 10;
     private static final float SMALL_TEXT_SCALE = .85f;
     private static double opacity = 1;
 
@@ -36,6 +37,7 @@ final class UiPaint {
 
     static void text(GuiGraphics g, Font font, String text, int x, int y, int color) {
         color = withOpacity(color);
+        if (MsdfText.UI.draw(g, text, x, y + 7, SIZE, color)) return;
         // Minecraft treats text alpha below four as an unspecified, opaque color.
         if ((color >>> 24) < 4) return;
         g.drawString(font, label(text), x, y, color, false);
@@ -43,11 +45,13 @@ final class UiPaint {
 
     static void strong(GuiGraphics g, Font font, String text, int x, int y, int color) {
         color = withOpacity(color);
+        if (MsdfText.STRONG.draw(g, text, x, y + 7, SIZE, color)) return;
         if ((color >>> 24) < 4) return;
         g.drawString(font, label(text).copy().withStyle(style -> style.withBold(true)), x, y, color, false);
     }
 
     static void smallText(GuiGraphics g, Font font, String text, float x, float y, int color) {
+        if (MsdfText.UI.draw(g, text, x, y + 7 * SMALL_TEXT_SCALE, SIZE * SMALL_TEXT_SCALE, withOpacity(color))) return;
         g.pose().pushMatrix();
         try {
             g.pose().translate(x, y);
@@ -59,11 +63,31 @@ final class UiPaint {
     }
 
     static int smallWidth(Font font, String text) {
-        return (int) Math.ceil(width(font, text) * SMALL_TEXT_SCALE);
+        var run = MsdfText.UI.metrics.layout(text);
+        return run != null ? run.width(SIZE * SMALL_TEXT_SCALE) : (int) Math.ceil(width(font, text) * SMALL_TEXT_SCALE);
     }
 
     static int width(Font font, String text) {
-        return font.width(label(text));
+        var run = MsdfText.UI.metrics.layout(text);
+        return run != null ? run.width(SIZE) : font.width(label(text));
+    }
+
+    static int strongWidth(Font font, String text) {
+        var run = MsdfText.STRONG.metrics.layout(text);
+        return run != null ? run.width(SIZE) : font.width(label(text).copy().withStyle(style -> style.withBold(true)));
+    }
+
+    static void center(GuiGraphics g, Font font, String text, int center, int y, int color) {
+        text(g, font, text, center - width(font, text) / 2, y, color);
+    }
+
+    static String fit(Font font, String text, int maxWidth) {
+        if (maxWidth <= 0) return "";
+        String fit = MsdfText.UI.metrics.fit(text, SIZE, maxWidth);
+        if (fit != null) return fit;
+        while (!text.isEmpty() && width(font, text) > maxWidth)
+            text = text.substring(0, text.offsetByCodePoints(text.length(), -1));
+        return text;
     }
 
     static void right(GuiGraphics g, Font font, String text, int right, int y, int color) {
@@ -97,7 +121,22 @@ final class UiPaint {
         SmoothGeometry.rounded(g, x, y, w, h, radius, 1, withOpacity(color));
     }
 
-    static void shadow(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+    static void backdrop(GuiGraphics g, int width, int height) {
+        gradient(g, 0, 0, width, height, 0, 0xF0172130, 0xF00B1019);
+    }
+
+    static void gradient(GuiGraphics g, float x, float y, float w, float h, float radius,
+                         int top, int bottom) {
+        GlassPanel.shape(g, x, y, w, h, radius, withOpacity(top), withOpacity(bottom), 15, 0, 0, 1);
+    }
+
+    static void reveal(GuiGraphics g, float x, float y, float w, float h, float radius,
+                       int color, double progress) {
+        int tint = withOpacity(color);
+        GlassPanel.shape(g, x, y, w, h, radius, tint, tint, 15, 0, 0, (float) progress);
+    }
+
+    static void shadow(GuiGraphics g, float x, float y, float w, float h, float radius, int color) {
         SmoothGeometry.shadow(g, x, y, w, h, radius, withOpacity(color));
     }
 

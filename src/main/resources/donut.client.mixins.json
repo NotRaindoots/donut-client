@@ -19,6 +19,7 @@
     "BlockItemAccessor",
     "BuilderClientLevelAccessor",
     "BuilderLocalPlayerAccessor",
+    "MiningDelayAccessor",
     "BuilderPacketMixin",
     "LightTextureMixin",
     "TimeChangerClientLevelAccessor",

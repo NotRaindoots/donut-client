@@ -75,7 +75,7 @@ public final class DonutClient implements ClientModInitializer {
         var profiles = new ConfigProfileStore(configPaths.profiles());
         config = store.load();
         var basehunter = BasehunterController.get();
-        basehunter.install(config);
+        basehunter.install(config, FabricLoader.getInstance().getConfigDir().resolve("donut-client/basehunter-maps"));
         ClientTickEvents.START_CLIENT_TICK.register(basehunter::guard);
         new HotbarBlur(config);
         new NameHiderController(config);
@@ -314,7 +314,7 @@ public final class DonutClient implements ClientModInitializer {
             timeChanger.disconnect();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-            basehunter.cancel();
+            basehunter.shutdown();
             ProgressTimers.captureAndPause(config);
             fullbright.close();
             freecam.disable();

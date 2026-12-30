@@ -29,13 +29,16 @@ public final class BaseFinderPanel {
         return net.minecraft.network.chat.Component.literal(text).withStyle(style->style.withFont(PANEL_FONT));
     }
     private static int panelWidth(net.minecraft.client.gui.Font font,String text) {
-        return (int)Math.ceil(font.width(label(text))*TYPE_SCALE);
+        var run = MsdfText.BODY.metrics.layout(text);
+        return run == null ? (int)Math.ceil(font.width(label(text))*TYPE_SCALE) : run.width(9);
     }
     private static String trim(net.minecraft.client.gui.Font font,String text,int width) {
         while(!text.isEmpty()&&panelWidth(font,text)>width) text=text.substring(0,text.offsetByCodePoints(text.length(),-1));
         return text;
     }
     private static void panelText(GuiGraphics g,net.minecraft.client.gui.Font font,String text,int x,int y,int color,boolean shadow) {
+        if (shadow) MsdfText.BODY.draw(g, text, x + .75f, y + 5.75f, 9, 0x99000000);
+        if (MsdfText.BODY.draw(g, text, x, y + 5, 9, color)) return;
         g.pose().pushMatrix();
         g.pose().translate(x,y);g.pose().scale(TYPE_SCALE,TYPE_SCALE);
         g.drawString(font,label(text),0,0,color,shadow);

@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -32,25 +31,25 @@ public final class SoundRuleFormScreen extends Screen {
         for(int n=page*perPage();n<Math.min(fields.size(),(page+1)*perPage());n++){
             Field f=fields.get(n);int y=42+(n-page*perPage())*28;String name=SoundSettingsScreen.label(f.getName());labels.add(new RowLabel(name,y+6));
             try{
-                if(f.getType()==boolean.class)addRenderableWidget(Button.builder(Component.literal(f.getBoolean(entry)?"On":"Off"),b->{try{f.setBoolean(entry,!f.getBoolean(entry));changed();b.setMessage(Component.literal(f.getBoolean(entry)?"On":"Off"));}catch(ReflectiveOperationException e){status="Could not update filter.";}}).bounds(width-controlW-14,y,controlW,20).build());
+                if(f.getType()==boolean.class)addRenderableWidget(UiButton.action(Component.literal(f.getBoolean(entry)?"On":"Off"),b->{try{f.setBoolean(entry,!f.getBoolean(entry));changed();b.setMessage(Component.literal(f.getBoolean(entry)?"On":"Off"));}catch(ReflectiveOperationException e){status="Could not update filter.";}}).bounds(width-controlW-14,y,controlW,20));
                 else if(List.of("priority","category","actor","route").contains(f.getName())){
                     List<String> options=switch(f.getName()){
                         case "priority"->List.of("INFO","WARNING","CRITICAL");
                         case "category"->{List<String> all=new ArrayList<>();all.add("");all.addAll(SoundDetectorSettings.CATEGORIES);yield all;}
                         case "actor"->List.of("","PLAYER","UNKNOWN","SELF","NON_PLAYER");
                         default->List.of("","POSITIONAL","ENTITY_SOUND","BLOCK_EVENT","LEVEL_EVENT","ENTITY_EVENT","EXPLOSION","MINING","DAMAGE","CLIENT_DERIVED");};
-                    addRenderableWidget(Button.builder(Component.literal(f.get(entry).toString().isEmpty()?"Any":f.get(entry).toString()),b->{try{String next=options.get((options.indexOf(f.get(entry).toString())+1)%options.size());f.set(entry,next);changed();b.setMessage(Component.literal(next.isEmpty()?"Any":next));}catch(ReflectiveOperationException e){status="Could not update filter.";}}).bounds(width-controlW-14,y,controlW,20).build());
+                    addRenderableWidget(UiButton.action(Component.literal(f.get(entry).toString().isEmpty()?"Any":f.get(entry).toString()),b->{try{String next=options.get((options.indexOf(f.get(entry).toString())+1)%options.size());f.set(entry,next);changed();b.setMessage(Component.literal(next.isEmpty()?"Any":next));}catch(ReflectiveOperationException e){status="Could not update filter.";}}).bounds(width-controlW-14,y,controlW,20));
                 }else{
-                    EditBox edit=addRenderableWidget(new EditBox(font,width-controlW-14,y,controlW,20,Component.literal(name)));edit.setMaxLength(128);edit.setValue(String.valueOf(f.get(entry)));edit.setResponder(v->{try{if(f.getType()==String.class)f.set(entry,v);else if(f.getType()==int.class)f.setInt(entry,Integer.parseInt(v));else{double value=Double.parseDouble(v);if(!Double.isFinite(value))throw new NumberFormatException();f.setDouble(entry,value);}changed();edit.setTextColor(0xFFE8F1FA);}catch(ReflectiveOperationException|NumberFormatException e){edit.setTextColor(0xFFFF8993);status="Enter a valid value.";}});
+                    EditBox edit=addRenderableWidget(new UiEditBox(font,width-controlW-14,y,controlW,20,Component.literal(name)));edit.setMaxLength(128);edit.setValue(String.valueOf(f.get(entry)));edit.setResponder(v->{try{if(f.getType()==String.class)f.set(entry,v);else if(f.getType()==int.class)f.setInt(entry,Integer.parseInt(v));else{double value=Double.parseDouble(v);if(!Double.isFinite(value))throw new NumberFormatException();f.setDouble(entry,value);}changed();edit.setTextColor(0xFFE8F1FA);}catch(ReflectiveOperationException|NumberFormatException e){edit.setTextColor(0xFFFF8993);status="Enter a valid value.";}});
                 }
             }catch(ReflectiveOperationException e){status="Could not display a filter.";}
         }
-        addRenderableWidget(Button.builder(Component.literal("Previous"),b->{if(page>0){page--;rebuildWidgets();}}).bounds(14,height-30,90,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Next"),b->{if((page+1)*perPage()<fields.size()){page++;rebuildWidgets();}}).bounds(108,height-30,90,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"),b->onClose()).bounds(width-104,height-30,90,20).build());
+        addRenderableWidget(UiButton.action(Component.literal("Previous"),b->{if(page>0){page--;rebuildWidgets();}}).bounds(14,height-30,90,20));
+        addRenderableWidget(UiButton.action(Component.literal("Next"),b->{if((page+1)*perPage()<fields.size()){page++;rebuildWidgets();}}).bounds(108,height-30,90,20));
+        addRenderableWidget(UiButton.action(Component.literal("Done"),b->onClose()).bounds(width-104,height-30,90,20));
     }
     private void changed(){if(entry instanceof SoundDetectorSettings.Rule r)r.sanitize();if(entry instanceof SoundDetectorSettings.Zone z)z.sanitize();save.run();status="Saved. All populated filters must match.";}
-    @Override public void render(GuiGraphics g,int mx,int my,float delta){g.fill(0,0,width,height,0xF0101722);g.drawCenteredString(font,entry instanceof SoundDetectorSettings.Zone?"Expected area":"Custom sound rule",width/2,14,0xFFF1F5FB);for(RowLabel l:labels)g.drawString(font,font.plainSubstrByWidth(l.text,width/2-30),18,l.y,0xFFCCD8E6,false);g.drawString(font,font.plainSubstrByWidth(status,width-28),14,height-46,0xFFB3C8DB,false);super.render(g,mx,my,delta);}
+    @Override public void render(GuiGraphics g,int mx,int my,float delta){UiPaint.backdrop(g, width, height);UiPaint.center(g, font,entry instanceof SoundDetectorSettings.Zone?"Expected area":"Custom sound rule",width/2,14,0xFFF1F5FB);for(RowLabel l:labels)UiPaint.text(g, font,UiPaint.fit(font, l.text,width/2-30),18,l.y,0xFFCCD8E6);UiPaint.text(g, font,UiPaint.fit(font, status,width-28),14,height-46,0xFFB3C8DB);super.render(g,mx,my,delta);}
     @Override public void onClose(){changed();minecraft.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
 }

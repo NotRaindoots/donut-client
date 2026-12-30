@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Native typography bridge for the Spectre visual port. Reference: Spectre by 4ldenz.
+// MSDF typography bridge for the Spectre visual port. Reference: Spectre by 4ldenz.
 // See docs/spectre-visual-port.md and resources/licenses/spectre-GPL-3.0.txt.
 package dev.donut.client.gui;
 
@@ -18,6 +18,7 @@ final class WorkspacePaint {
     private static final FontDescription SMALL = resource("workspace_small");
     private static final FontDescription TITLE = resource("workspace_title");
     private static float fontScale = 1;
+    private static final int LINE_HEIGHT = 19;
 
     private WorkspacePaint() { }
 
@@ -49,19 +50,19 @@ final class WorkspacePaint {
     }
 
     static int width(Font font, String value) {
-        return scaledWidth(font, value, BODY);
+        return scaledWidth(font, value, BODY, 16);
     }
 
     static int strongWidth(Font font, String value) {
-        return scaledWidth(font, value, SEMIBOLD);
+        return scaledWidth(font, value, SEMIBOLD, 17);
     }
 
     static int smallWidth(Font font, String value) {
-        return scaledWidth(font, value, SMALL);
+        return scaledWidth(font, value, SMALL, 13);
     }
 
     static int titleWidth(Font font, String value) {
-        return scaledWidth(font, value, TITLE);
+        return scaledWidth(font, value, TITLE, 24);
     }
 
     static void right(GuiGraphics g, Font font, String value, int right, int y, int color) {
@@ -71,6 +72,12 @@ final class WorkspacePaint {
     /** Wrap body text in workspace coordinates and return its consumed line-box height. */
     static int wrapped(GuiGraphics g, Font font, String value, int x, int y, int maxWidth, int color) {
         if (value.isEmpty() || maxWidth <= 0) return 0;
+        var wrapped = MsdfText.BODY.metrics.wrap(value, 16 * fontScale, maxWidth);
+        if (wrapped != null) {
+            for (int i = 0; i < wrapped.size(); i++)
+                draw(g, font, wrapped.get(i), x, y + i * LINE_HEIGHT * fontScale, color, BODY, 16);
+            return (int) Math.ceil(wrapped.size() * LINE_HEIGHT * fontScale);
+        }
         int unscaledWidth = Math.max(1, (int) Math.floor(maxWidth / fontScale));
         List<FormattedCharSequence> lines = font.split(label(value, BODY), unscaledWidth);
         int faded = UiPaint.withOpacity(color);
@@ -81,18 +88,19 @@ final class WorkspacePaint {
                 g.pose().scale(fontScale, fontScale);
                 g.pose().translate(0, baselineOffset(16));
                 for (int i = 0; i < lines.size(); i++) {
-                    g.drawString(font, lines.get(i), 0, i * 16, faded, false);
+                    g.drawString(font, lines.get(i), 0, i * LINE_HEIGHT, faded, false);
                 }
             } finally {
                 g.pose().popMatrix();
             }
         }
-        return (int) Math.ceil(lines.size() * 16 * fontScale);
+        return (int) Math.ceil(lines.size() * LINE_HEIGHT * fontScale);
     }
 
     private static void draw(GuiGraphics g, Font font, String value, float x, float y,
                              int color, FontDescription face, int size) {
         int faded = UiPaint.withOpacity(color);
+        if (atlas(face).draw(g, value, x, y + (baselineOffset(size) + 7) * fontScale, size * fontScale, faded)) return;
         // Minecraft interprets nearly transparent text as an unspecified opaque color.
         if (value.isEmpty() || (faded >>> 24) < 4) return;
         g.pose().pushMatrix();
@@ -106,7 +114,13 @@ final class WorkspacePaint {
         }
     }
 
-    private static int scaledWidth(Font font, String value, FontDescription face) {
+    private static MsdfText atlas(FontDescription face) {
+        return face == SEMIBOLD || face == TITLE ? MsdfText.STRONG : MsdfText.BODY;
+    }
+
+    private static int scaledWidth(Font font, String value, FontDescription face, int size) {
+        var run = atlas(face).metrics.layout(value);
+        if (run != null) return run.width(size * fontScale);
         return (int) Math.ceil(font.width(label(value, face)) * fontScale);
     }
 

@@ -1,8 +1,10 @@
-# Donut Client 6.0
+# Donut Client 7.0
 
 A **vibecoded** client-side Fabric mod for **Minecraft 1.21.11** with visual tools, movement modules, schematic building and streaming overlays.
 
-**Basehunter** digs down to your chosen Y level, then follows a tunnel route in the direction you faced. It switches tools and stops when it detects signs of a player build. Open **Right Shift → Blatant → Basehunter** in Survival to get started. Digging straight down can drop you into caves or lava. Use automation only where permitted.
+**Basehunter** maps the ground you cover and looks for quick routes into new chunks at your chosen Y level. It can cross dry caves and tunnels, move away from hostile mobs and climb back up after a fall. It switches tools and stops when it detects signs of a player build.
+
+Open **Right Shift → Blatant → Basehunter** in Survival. Set **Target Y** and bring spare building blocks for the climb. Use **Search map** to adjust routing. Look for `[Basehunter] coverage` in `logs/latest.log` to compare new chunks and turns per minute. Falls and lava are still possible. Use automation only where permitted.
 
 BlockESP uses the world seed to predict valuable ores in the Overworld only. See [BlockESP](docs/blockesp.md).
 

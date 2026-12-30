@@ -49,6 +49,13 @@ public final class GlassPanel {
                     .withCull(false)
                     .withDepthWrite(false)
                     .build());
+    private static final RenderPipeline SHAPE = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+                    .withLocation(id("pipeline/shape"))
+                    .withVertexShader(id("core/shape"))
+                    .withFragmentShader(id("core/shape"))
+                    .withVertexFormat(FORMAT, VertexFormat.Mode.QUADS)
+                    .withCull(false).withDepthWrite(false).build());
     private static final RenderPipeline BLUR_HORIZONTAL = blurPipeline("glass_blur_horizontal", true);
     private static final RenderPipeline BLUR_VERTICAL = blurPipeline("glass_blur_vertical", false);
 
@@ -59,7 +66,10 @@ public final class GlassPanel {
     private GlassPanel() { }
 
     /** Register shaders before the first resource reload; creates no GPU resources. */
-    public static void initialize() { }
+    public static void initialize() {
+        MsdfText.initialize();
+        DonutLogo.initialize();
+    }
 
     /** Color RGB is the glass tint, and alpha is the caller's animation opacity. */
     public static void draw(GuiGraphics g, float x, float y, float w, float h,
@@ -70,10 +80,24 @@ public final class GlassPanel {
     public static void drawGradient(GuiGraphics g, float x, float y, float w, float h,
                                     float radius, int topColor, int bottomColor, float frost) {
         if (w <= 0 || h <= 0 || ((topColor | bottomColor) >>> 24) == 0) return;
-        Panel state = new Panel(g, x, y, w, h, radius, topColor, bottomColor, frost);
+        Panel state = new Panel(g, x, y, w, h, radius, topColor, bottomColor,
+                GLASS, 15, Math.round(Math.clamp(frost, 0, 1) * 1024), 0);
         if (state.bounds == null || state.bounds.width() <= 0 || state.bounds.height() <= 0) return;
         requested = true;
         g.guiRenderState.submitGuiElement(state);
+    }
+
+    /** Non-glass panels share the same quad format and never request a scene copy.
+     * UV2.y encodes a positive stroke, negative shadow spread, or a reveal from 16384. */
+    static void shape(GuiGraphics g, float x, float y, float w, float h, float radius,
+                      int top, int bottom, int corners, float stroke, float spread, float reveal) {
+        if (w <= 0 || h <= 0 || ((top | bottom) >>> 24) == 0 || reveal <= 0) return;
+        int effect = spread > 0 ? -Math.round(spread * 64)
+                : reveal < 1 ? 16384 + Math.round(reveal * 1024)
+                : stroke * 2 >= Math.min(w, h) ? 0 : Math.round(stroke * 64);
+        Panel state = new Panel(g, x, y, w, h, radius, top, bottom, SHAPE, corners, effect, spread);
+        if (state.bounds != null && state.bounds.width() > 0 && state.bounds.height() > 0)
+            g.guiRenderState.submitGuiElement(state);
     }
 
     /** Called by GuiRendererMixin after extraction, before its GUI render passes. */
@@ -129,7 +153,7 @@ public final class GlassPanel {
     private static RenderPipeline blurPipeline(String name, boolean horizontal) {
         return RenderPipelines.register(RenderPipeline.builder()
                 .withLocation(id("pipeline/" + name))
-                .withVertexShader("core/screenquad")
+                .withVertexShader(id("core/glass_blur"))
                 .withFragmentShader(id("core/glass_blur"))
                 .withShaderDefine(horizontal ? "HORIZONTAL" : "VERTICAL")
                 .withSampler("Sampler0")
@@ -148,21 +172,25 @@ public final class GlassPanel {
         private final Matrix3x2fc pose;
         private final ScreenRectangle scissor, bounds;
         private final float x, y, w, h, fringe;
-        private final int topColor, bottomColor, packedWidth, packedHeight, packedRadius, packedFrost;
+        private final RenderPipeline pipeline;
+        private final int topColor, bottomColor, packedWidth, packedHeight, packedRadius, effect;
 
         private Panel(GuiGraphics g, float x, float y, float w, float h,
-                      float radius, int topColor, int bottomColor, float frost) {
+                      float radius, int topColor, int bottomColor, RenderPipeline pipeline,
+                      int corners, int effect, float spread) {
+            this.pipeline = pipeline;
+            this.effect = effect;
             this.pose = new Matrix3x2f(g.pose());
             this.scissor = g.scissorStack.peek();
             this.x = x; this.y = y; this.w = w; this.h = h;
             this.topColor = topColor; this.bottomColor = bottomColor;
             double scale = Math.min(Math.hypot(pose.m00(), pose.m01()), Math.hypot(pose.m10(), pose.m11()))
                     * Minecraft.getInstance().getWindow().getGuiScale();
-            this.fringe = (float) (1 / Math.max(.01, scale));
-            packedWidth = Math.clamp(Math.round(w * 16), 1, 32767);
-            packedHeight = Math.clamp(Math.round(h * 16), 1, 32767);
-            packedRadius = Math.clamp(Math.round(Math.clamp(radius, 0, Math.min(w, h) / 2) * 64), 0, 32767);
-            packedFrost = Math.round(Math.clamp(frost, 0, 1) * 1024);
+            this.fringe = spread + (float) (1 / Math.max(.01, scale));
+            packedWidth = Math.clamp(Math.round(w * 8), 1, 32767);
+            packedHeight = Math.clamp(Math.round(h * 8), 1, 32767);
+            float r = Math.clamp(radius, 0, Math.min(w, h) / 2);
+            packedRadius = Math.min(2047, Math.round(r * 16)) * 16 + (corners & 15);
             int left = (int) Math.floor(x - fringe), top = (int) Math.floor(y - fringe);
             ScreenRectangle box = new ScreenRectangle(left, top,
                     (int) Math.ceil(x + w + fringe) - left, (int) Math.ceil(y + h + fringe) - top)
@@ -179,11 +207,12 @@ public final class GlassPanel {
 
         private void vertex(VertexConsumer consumer, float u, float v) {
             consumer.addVertexWith2DPose(pose, x + u, y + v).setColor(v < h / 2 ? topColor : bottomColor)
-                    .setUv(u, v).setUv1(packedWidth, packedHeight).setUv2(packedRadius, packedFrost);
+                    .setUv(u, v).setUv1(packedWidth, packedHeight).setUv2(packedRadius, effect);
         }
 
-        @Override public RenderPipeline pipeline() { return GLASS; }
+        @Override public RenderPipeline pipeline() { return pipeline; }
         @Override public TextureSetup textureSetup() {
+            if (pipeline == SHAPE) return TextureSetup.noTexture();
             return TextureSetup.singleTexture(blurredView,
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
         }

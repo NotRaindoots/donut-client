@@ -89,15 +89,11 @@ public final class ModuleArrayList {
     }
 
     private static void drawBackground(GuiGraphics g, List<Step> steps, float radius, float s) {
-        for (int k = 3; k >= 1; k--) {
-            float spread = k * Math.max(1, s);
-            for (int i = 0; i < steps.size(); i++) {
-                Step q = steps.get(i);
-                float t = q.top - (i == 0 ? spread : 0);
-                float b = q.bottom + (i == steps.size() - 1 ? spread + Math.max(1, s) : 0);
-                SmoothGeometry.corners(g, q.left - spread, t, q.width() + spread * 2, b - t,
-                        radius + spread, corners(steps, i), scaleAlpha(0x0D000000, q.alpha));
-            }
+        for (int i = 0; i < steps.size(); i++) {
+            Step q = steps.get(i);
+            int shadow = scaleAlpha(0x38000000, q.alpha);
+            GlassPanel.shape(g, q.left, q.top + s, q.width(), q.height(), radius,
+                    shadow, shadow, corners(steps, i) >> 4, 0, 5 * Math.max(1, s), 1);
         }
         for (int i = 0; i < steps.size(); i++) {
             Step q = steps.get(i), up = i > 0 ? steps.get(i - 1) : null, down = i + 1 < steps.size() ? steps.get(i + 1) : null;

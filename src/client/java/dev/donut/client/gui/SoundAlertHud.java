@@ -142,12 +142,13 @@ public final class SoundAlertHud {
             g.pose().scale(scale,scale);
             float localH = h/scale;
             int alpha = (int)Math.round(s.opacity * 255);
-            if (s.shadow) UiPaint.shadow(g,0,2,s.width,(int)Math.ceil(localH),s.radius,UiPaint.withOpacity(0x60000000));
+            if (s.shadow) UiPaint.shadow(g,0,2,s.width,(int)Math.ceil(localH),s.radius,0x60000000);
             if (s.material.equals("Glass") && config.clickGuiStyle.liquidGlass)
                 GlassPanel.drawGradient(g,0,0,s.width,localH,s.radius,UiPaint.withOpacity((alpha<<24)|(s.topColor&0xFFFFFF)),UiPaint.withOpacity((alpha<<24)|(s.bottomColor&0xFFFFFF)),.9f);
-            else UiPaint.round(g,0,0,s.width,localH,s.radius,(alpha<<24)|(s.topColor&0xFFFFFF));
-            for(int border=0;border<s.borderThickness;border++)UiPaint.outline(g,border,border,s.width-border*2,localH-border*2,Math.max(0,s.radius-border),((int)(s.borderOpacity*255)<<24)|(s.borderColor&0xFFFFFF));
-            g.fill(0,(int)s.radius,3,(int)(localH-s.radius),UiPaint.withOpacity(0xFF000000|(color&0xFFFFFF)));
+            else UiPaint.gradient(g,0,0,s.width,localH,s.radius,(alpha<<24)|(s.topColor&0xFFFFFF),(alpha<<24)|(s.bottomColor&0xFFFFFF));
+            if (s.borderThickness > 0) SmoothGeometry.rounded(g, 0, 0, s.width, localH, s.radius, s.borderThickness,
+                    UiPaint.withOpacity(UiPaint.alpha(s.borderColor, s.borderOpacity)));
+            UiPaint.round(g, 0, s.radius, 3, localH - 2 * s.radius, 1.5f, 0xFF000000 | (color & 0xFFFFFF));
             int pad = s.padding;
             float fs=(float)s.fontScale;
             scaledText(g,font,priority,pad,pad,0xFF000000|(color&0xFFFFFF),fs,true);
@@ -156,7 +157,7 @@ public final class SoundAlertHud {
             int textColor = ((int)(s.textOpacity*255)<<24)|(s.textColor&0xFFFFFF);
             int lineLimit = s.compact || s.material.equals("Minimal") ? 2 : Math.max(1,(int)((localH-lineY-pad)/(12*fs)));
             for (int n = 0; n < content.size() && n < lineLimit; n++) {
-                String line = font.plainSubstrByWidth(content.get(n),Math.max(20,(int)((s.width-pad*2)/fs)));
+                String line = UiPaint.fit(font,content.get(n),Math.max(20,(int)((s.width-pad*2)/fs)));
                 scaledText(g,font,line,pad,lineY+n*12*fs,textColor,fs,false);
             }
         } finally { g.pose().popMatrix(); UiPaint.popOpacity(previous); }
